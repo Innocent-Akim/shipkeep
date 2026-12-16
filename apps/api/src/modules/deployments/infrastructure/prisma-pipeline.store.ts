@@ -6,8 +6,18 @@ import { v7 as uuidv7 } from 'uuid';
 
 import { PrismaUnitOfWork } from '../../../platform/prisma/prisma-unit-of-work';
 import { actionReason } from '../../fleet/domain/agent-action';
-import type { PipelineApplication, PipelineStore, StoredAllocation } from '../application/ports';
+import { ENVIRONMENT_SUBNETS } from '../../fleet/domain/wireguard';
+import type {
+  PipelineApplication,
+  PipelineStore,
+  RoutedAddress,
+  StoredAllocation,
+} from '../application/ports';
 import type { StepOutcome, StepState } from '../domain/pipeline';
+import type { EnvironmentOnServer } from '../domain/private-addresses';
+import { zoneOf } from '../domain/private-network-set';
+
+import { sentSet } from './prisma-private-network.store';
 import {
   type NodeLoad,
   nodeLoads,
@@ -140,7 +150,149 @@ export class PrismaPipelineStore implements PipelineStore {
       facts: record(row.facts, (value) =>
         typeof value === 'string' || typeof value === 'number' ? value : undefined,
       ),
+      wireguardIp: row.wireguardIp,
+      wireguardPublicKey: row.wireguardPublicKey,
+      privateNetworkUnready: row.privateNetworkUnready,
     }));
+  }
+
+  async routedAddresses(allocationIds: readonly string[]): Promise<Map<string, RoutedAddress>> {
+    if (allocationIds.length === 0) return new Map();
+    const rows = await this.database.client.containerAddress.findMany({
+      where: { allocationId: { in: [...allocationIds] }, releasedVersion: null },
+      select: {
+        organizationId: true,
+        nodeId: true,
+        allocationId: true,
+        subnetIndex: true,
+        host: true,
+        createdAt: true,
+        subnet: {
+          select: {
+            namedVersion: true,
+            node: { select: { wireguardIp: true, privateNetworkVersion: true } },
+          },
+        },
+      },
+    });
+    // A version names the /27 only when this control plane sent the server a set at it: one the
+    // server holds from before a restore, or from no set of this control plane, may not name it,
+    // and the agent would refuse the network (as PrivateNetworkSets.free counts versions).
+    const vouched = new Map<string, boolean>();
+    for (const row of rows) {
+      const { namedVersion, node } = row.subnet;
+      const held = node.privateNetworkVersion;
+      const key = `${row.nodeId}:${held.toString()}`;
+      if (namedVersion === null || held < namedVersion || vouched.has(key)) continue;
+      vouched.set(key, await sentSet(this.database.client, row.organizationId, row.nodeId, held));
+    }
+    return new Map(
+      rows.flatMap((row) => {
+        const { node, namedVersion } = row.subnet;
+        if (!row.allocationId || !node.wireguardIp) return [];
+        return [
+          [
+            row.allocationId,
+            {
+              wireguardIp: node.wireguardIp,
+              index: row.subnetIndex,
+              host: row.host,
+              named:
+                namedVersion !== null &&
+                node.privateNetworkVersion >= namedVersion &&
+                vouched.get(`${row.nodeId}:${node.privateNetworkVersion.toString()}`) === true,
+              givenAt: row.createdAt,
+            },
+          ],
+        ];
+      }),
+    );
+  }
+
+  async zone(environmentId: string): Promise<string | undefined> {
+    const row = await this.database.client.environment.findFirst({
+      where: { id: environmentId },
+      select: { name: true, project: { select: { slug: true } } },
+    });
+    return row ? zoneOf(row.name, row.project.slug) : undefined;
+  }
+
+  async environmentNetworks(
+    organizationId: string,
+    environmentId: string,
+    applicationId: string,
+  ): Promise<Map<string, EnvironmentOnServer>> {
+    const client = this.database.client;
+    const [held, taken, neighbours] = await Promise.all([
+      client.environmentSubnet.findMany({
+        where: { organizationId, environmentId, releasedVersion: null },
+        select: { nodeId: true, subnetIndex: true },
+      }),
+      // Every row holds its /27 until it is deleted, released or not.
+      client.environmentSubnet.groupBy({
+        by: ['nodeId'],
+        where: { organizationId },
+        _count: { _all: true },
+      }),
+      client.allocation.findMany({
+        where: {
+          organizationId,
+          state: 'placed',
+          applicationId: { not: applicationId },
+          application: { environmentId },
+        },
+        select: { id: true, nodeId: true },
+      }),
+    ]);
+    const [hosts, routed] = await Promise.all([
+      held.length === 0
+        ? Promise.resolve([])
+        : client.containerAddress.groupBy({
+            by: ['nodeId', 'subnetIndex'],
+            where: {
+              organizationId,
+              OR: held.map((row) => ({ nodeId: row.nodeId, subnetIndex: row.subnetIndex })),
+            },
+            _count: { _all: true },
+          }),
+      neighbours.length === 0
+        ? Promise.resolve([])
+        : client.containerAddress.findMany({
+            where: {
+              organizationId,
+              releasedVersion: null,
+              allocationId: { in: neighbours.map((row) => row.id) },
+            },
+            select: { allocationId: true },
+          }),
+    ]);
+    const withAddress = new Set(routed.map((row) => row.allocationId));
+    const plain = new Set(
+      neighbours.filter((row) => !withAddress.has(row.id)).map((row) => row.nodeId),
+    );
+    const used = new Map(
+      hosts.map((row) => [`${row.nodeId}:${String(row.subnetIndex)}`, row._count._all]),
+    );
+    const subnets = new Map(held.map((row) => [row.nodeId, row.subnetIndex]));
+    const full = new Set(
+      taken.filter((row) => row._count._all >= ENVIRONMENT_SUBNETS).map((row) => row.nodeId),
+    );
+    const nodeIds = new Set([...subnets.keys(), ...plain, ...full]);
+    return new Map(
+      [...nodeIds].map((nodeId) => {
+        const index = subnets.get(nodeId);
+        return [
+          nodeId,
+          {
+            ...(index === undefined
+              ? {}
+              : { subnet: { index, usedHosts: used.get(`${nodeId}:${String(index)}`) ?? 0 } }),
+            plainNeighbour: plain.has(nodeId),
+            subnetLeft: !full.has(nodeId),
+          },
+        ];
+      }),
+    );
   }
 
   async application(applicationId: string): Promise<PipelineApplication | undefined> {

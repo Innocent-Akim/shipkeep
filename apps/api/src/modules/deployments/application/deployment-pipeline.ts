@@ -31,7 +31,15 @@ import {
 import { RegistryGrants } from '../../registries/application/registry-grants';
 import { DOCKER_HUB_SERVER, type RegistryLogin } from '../../registries/domain/registry-credential';
 import { SECRET_STORE, type SecretStore } from '../../secrets/application/ports';
+import { CONTAINER_POOL } from '../../fleet/application/ports';
+import {
+  containerAddressOf,
+  containerBlockOf,
+  environmentSubnetOf,
+} from '../../fleet/domain/wireguard';
 import { containerName } from '../domain/container-plan';
+import { routedBlock } from '../domain/private-network-set';
+import { type ServerNetwork, serverNetwork } from '../domain/private-addresses';
 import {
   acceptsDockerHubCredentials,
   credentialServer,
@@ -39,13 +47,14 @@ import {
   pinnedReference,
 } from '../domain/image-reference';
 import {
+  NETWORK_WAIT_MS,
   type PipelineContext,
   type PipelineDecision,
   type PipelineStep,
   plan,
   recovery,
 } from '../domain/pipeline';
-import { placementRequest, schedulableNodes } from '../domain/placement';
+import { type NodeView, placementRequest, schedulableNodes } from '../domain/placement';
 import type { DeploymentRecord, Release } from '../domain/release';
 import {
   agentAction,
@@ -68,7 +77,9 @@ import {
   PIPELINE_STORE,
   type PipelineApplication,
   type PipelineStore,
+  type RoutedAddress,
 } from './ports';
+import { PrivateAddresses } from './private-addresses';
 
 /** Agent actions get an hour: release tasks and health probes are bounded well below it. */
 /** The states of a build action that has ended: its token is no longer needed. */
@@ -123,6 +134,8 @@ export class DeploymentPipeline {
     private readonly grants: RegistryGrants,
     @Inject(REGISTRY_SERVICE) private readonly registryHost: string,
     @Inject(BUILD_TOKENS) private readonly buildTokens: BuildTokens,
+    private readonly addresses: PrivateAddresses,
+    @Inject(CONTAINER_POOL) private readonly pool: string,
   ) {}
 
   /**
@@ -148,7 +161,7 @@ export class DeploymentPipeline {
   ): Promise<'wait' | 'done'> {
     for (let round = 0; round < MAX_DECISIONS; round++) {
       const loaded = await this.transaction.runTenant(organizationId, () =>
-        this.load(deploymentId),
+        this.load(deploymentId, clock()),
       );
       if (!loaded) return 'done';
       // Once its build has ended, whatever the deployment does next, its Git token is revoked
@@ -298,16 +311,39 @@ export class DeploymentPipeline {
     }
   }
 
-  private async load(deploymentId: string): Promise<Loaded | undefined> {
+  private async load(deploymentId: string, now: Date): Promise<Loaded | undefined> {
     const deployment = await this.deployments.byId(deploymentId);
     if (!deployment) return undefined;
-    const [application, release, allocations, steps] = await Promise.all([
+    const [application, release, placed, steps] = await Promise.all([
       this.pipeline.application(deployment.applicationId),
       this.pipeline.release(deployment.releaseId),
       this.pipeline.allocations(deployment.applicationId),
       this.pipeline.steps(deployment.id),
     ]);
     if (!application || !release) return undefined;
+    let allocations = placed;
+    // A replica with a private address runs on its environment's routed network (ADR 0034).
+    const routes = this.pool
+      ? await this.pipeline.routedAddresses(allocations.map((allocation) => allocation.id))
+      : new Map<string, RoutedAddress>();
+    const zone = routes.size ? await this.pipeline.zone(application.environmentId) : undefined;
+    allocations = allocations.map((allocation) => {
+      const route = routes.get(allocation.id);
+      if (!route) return allocation;
+      const subnet = environmentSubnetOf(
+        containerBlockOf(this.pool, route.wireguardIp),
+        route.index,
+      );
+      return {
+        ...allocation,
+        routed: {
+          subnet,
+          address: containerAddressOf(subnet, route.host),
+          named: route.named,
+          waitedOut: now.getTime() - route.givenAt.getTime() > NETWORK_WAIT_MS,
+        },
+      };
+    });
     // A stop places nothing: every placed replica is one it removes, whatever its release. A
     // maintenance change places nothing either, and only changes the routes of every placed
     // replica: none of them is stopped when it succeeds (ADR 0025).
@@ -328,6 +364,7 @@ export class DeploymentPipeline {
           id: application.id,
           name: application.name,
           environmentId: application.environmentId,
+          ...(zone ? { zone } : {}),
         },
         release: {
           id: release.id,
@@ -377,7 +414,16 @@ export class DeploymentPipeline {
       // The time is read here, not before the lock: a node whose heartbeats stopped while this
       // placement waited is no longer ready (SPEC 5.2).
       const now = clock();
-      const scheduler = schedulableNodes(nodes, load, now);
+      // Where the environment's replicas run on its routed network, each takes one of its
+      // addresses there, and a server that cannot serve that network takes none (ADR 0034).
+      const networks = await this.serverNetworks(application, nodes);
+      const names = new Map(nodes.map((node) => [node.name, node.id]));
+      const scheduler = schedulableNodes(nodes, load, now).map((node) => {
+        const network = networks.get(names.get(node.name) ?? '');
+        if (network?.kind === 'routed') return { ...node, freeAddresses: network.freeAddresses };
+        if (network?.kind === 'unready') return { ...node, privateNetworkUnready: true };
+        return node;
+      });
       let request: PlacementRequest;
       let placed: ReturnType<typeof schedule>;
       try {
@@ -406,15 +452,82 @@ export class DeploymentPipeline {
           allocations,
           now,
         )
-      )
+      ) {
+        // In the same transaction: a private network set run releases a /27 that no placed
+        // replica holds, and an address whose replica is not placed (ADR 0034).
+        const failure = await this.giveAddresses(application, context.release.id, networks);
+        if (failure) return this.failInTransaction(loaded, failure, now);
         await this.events.publish([
           this.event('deployment.placed', application, 'deployment', context.deployment.id, now, {
             replicas: allocations.length,
             nodes: allocations.map((allocation) => allocation.nodeId).join(','),
           }),
         ]);
+      }
       return 'continue';
     });
+  }
+
+  /**
+   * The network the application's replicas take on each server, by node id (ADR 0034): its
+   * environment's routed network where `serverNetwork` says so, while the container pool is on and
+   * the agent takes the environment's zone. Otherwise, and on a server left out, its plain one.
+   */
+  private async serverNetworks(
+    application: PipelineApplication,
+    nodes: readonly NodeView[],
+  ): Promise<Map<string, ServerNetwork>> {
+    if (!this.pool) return new Map();
+    // A slug the agent would not take leaves the environment on its plain networks.
+    if (!(await this.pipeline.zone(application.environmentId))) return new Map();
+    const on = await this.pipeline.environmentNetworks(
+      application.organizationId,
+      application.environmentId,
+      application.id,
+    );
+    return new Map(
+      nodes.map((node) => [node.id, serverNetwork(routedBlock(node, this.pool), on.get(node.id))]),
+    );
+  }
+
+  /**
+   * Gives each replica of the release placed where its environment's routed network runs the
+   * environment's /27 on that server and an address in it (ADR 0034); the others keep their plain
+   * network. Placement counted the addresses left, so this fails only if a /27 or the addresses
+   * of a server were taken since, which the organization's lock prevents.
+   */
+  private async giveAddresses(
+    application: PipelineApplication,
+    releaseId: string,
+    networks: ReadonlyMap<string, ServerNetwork>,
+  ): Promise<string | undefined> {
+    if (![...networks.values()].some((network) => network.kind === 'routed')) return undefined;
+    const replicas = (await this.pipeline.allocations(application.id)).filter(
+      (allocation) => allocation.releaseId === releaseId,
+    );
+    try {
+      for (const replica of replicas) {
+        const network = networks.get(replica.nodeId);
+        if (network?.kind !== 'routed') continue;
+        const subnet = await this.addresses.subnetFor({
+          organizationId: application.organizationId,
+          projectId: application.projectId,
+          environmentId: application.environmentId,
+          nodeId: replica.nodeId,
+          block: network.block,
+        });
+        await this.addresses.addressFor({
+          organizationId: application.organizationId,
+          allocationId: replica.id,
+          nodeId: replica.nodeId,
+          subnet,
+        });
+      }
+    } catch (error: unknown) {
+      if (!isDomainError(error)) throw error;
+      return error.message;
+    }
+    return undefined;
   }
 
   /** Enqueues steps; returns a failure reason when one cannot be built (for example a secret). */
@@ -749,6 +862,10 @@ export const NO_SERVER = 'no server runs applications; add one on the Servers pa
 const REJECTIONS: Partial<Record<PlacementRejection, string>> = {
   surge:
     'the old and the new release do not fit together beside the control plane reservation; lower the limits or place the application on another server',
+  addresses:
+    'no private address is left there for this environment: it has 29 per server, the replicas being replaced keep theirs until the switch, and those of stopped containers are freed once every server has applied the latest private network set; place some replicas on another server',
+  private_network:
+    "the environment runs there on its routed network, which the server cannot serve now (its page says why), and a replica on its plain network would be cut off from the environment's other containers",
 };
 
 function reason(error: unknown, fallback: string): string {

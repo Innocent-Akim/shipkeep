@@ -16,6 +16,7 @@ import { LogBatches } from '../application/log-batches';
 import { MetricsReports } from '../application/metrics-reports';
 import { StateReports } from '../application/state-reports';
 import { MeshPeers } from '../application/mesh-peers';
+import { NodeHellos } from '../application/node-hellos';
 import { PrivateNetworkReports } from '../application/private-network-reports';
 import { WireGuardMembership } from '../application/wireguard-membership';
 import { NodeAuthenticationError, type NodeIdentity } from '../domain/node-identity';
@@ -53,6 +54,7 @@ export class NodeStream {
     private readonly membership: WireGuardMembership,
     private readonly meshPeers: MeshPeers,
     private readonly privateNetworks: PrivateNetworkReports,
+    private readonly hellos: NodeHellos,
   ) {}
 
   async *connect(
@@ -148,6 +150,15 @@ export class NodeStream {
           } catch (error) {
             this.logger.warn(
               `Private network report of node ${identity.nodeId} not recorded: ${error instanceof Error ? error.message : 'unknown error'}`,
+            );
+          }
+          // What other contexts answer to a Hello: the current private network set (ADR 0034).
+          // One that fails leaves the node connected: the next change, or Hello, sends it.
+          try {
+            await this.hellos.deliver(identity, message.value);
+          } catch (error) {
+            this.logger.warn(
+              `Hello of node ${identity.nodeId} not answered: ${error instanceof Error ? error.message : 'unknown error'}`,
             );
           }
           recordedAt = Date.now();
