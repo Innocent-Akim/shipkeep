@@ -13,6 +13,7 @@ import type {
 import { configFileChanged } from '../../apps/domain/config-file';
 import {
   ChangeLookupIncomplete,
+  ChangePartlyWritten,
   type OpenedPullRequest,
   type TokenScope,
   validBranch,
@@ -156,6 +157,19 @@ export class GithubSources implements RepositorySource {
       );
       if (!repository) throw unreachable();
       const { fullName } = repository;
+      // Every commit of the change carries its name (#214): an attempt that repeats an earlier one
+      // finds what that one wrote.
+      const marker = changeMarker(change.changeId);
+      // The pull request's branch is named after the change, so a repeated attempt finds it.
+      const branch = changeBranch(change.changeId);
+      // An earlier attempt committed the change on its branch: only its pull request may be
+      // missing, and it is opened from there, whatever the file did since (CodeRabbit on #704).
+      const committed = await this.github.branchHead(token, fullName, branch);
+      if (
+        committed &&
+        (await this.github.commitMessage(token, fullName, committed))?.includes(marker)
+      )
+        return await this.pullRequest(token, fullName, branch, committed, location, change, inTime);
       const head = await this.github.branchHead(token, fullName, location.branch);
       if (!head)
         throw new InvalidInputError(
@@ -165,9 +179,6 @@ export class GithubSources implements RepositorySource {
         );
       const current = await this.github.fileAt(token, fullName, location.configPath, head);
       if (current?.blobSha !== change.blobSha) throw configFileChanged();
-      // Every commit of the change carries its name (#214): an attempt that repeats an earlier one
-      // finds what that one wrote.
-      const marker = changeMarker(change.changeId);
       const message = `${change.title}\n\n${change.body}\n\n${marker}`;
       const file = {
         path: location.configPath,
@@ -187,45 +198,77 @@ export class GithubSources implements RepositorySource {
         const now = await this.github.fileAt(token, fullName, location.configPath, location.branch);
         if (now?.blobSha !== change.blobSha) throw configFileChanged();
       }
-      // The pull request's branch is named after the change, so a repeated attempt finds it.
-      const branch = changeBranch(change.changeId);
       inTime();
       const created = await this.github.createBranch(token, fullName, branch, head);
       if (created === 'refused') throw refusedChange();
       let commitSha: string;
-      const at = created ? head : await this.github.branchHead(token, fullName, branch);
+      let at = created ? head : await this.github.branchHead(token, fullName, branch);
+      if (
+        at &&
+        at !== head &&
+        !(await this.github.commitMessage(token, fullName, at))?.includes(marker)
+      ) {
+        // A branch of the change's name an earlier attempt left behind, at an older head, without
+        // the change: moved up to the head, only as a fast-forward, so a branch holding commits the
+        // head does not have is never moved nor written over (CodeRabbit on #704).
+        inTime();
+        if (!(await this.github.fastForwardBranch(token, fullName, branch, head)))
+          throw refusedChange();
+        at = head;
+      }
       if (at === head) {
         // A new branch, or one an earlier attempt made but did not write to yet.
         inTime();
         const written = await this.github.writeFile(token, fullName, { ...file, branch });
-        if (written === 'refused') throw refusedChange();
+        // Nothing of the change is on its branch, which stays at the head: GitHub deletes a ref
+        // unconditionally, so it is left rather than risk deleting what another writer put there,
+        // and named in the refusal so that whoever records it says so (CodeRabbit on #704). A
+        // later attempt takes it up again.
+        if (written === 'refused') throw refusedChange({ branch, branchHead: head });
         commitSha = written.commitSha;
-      } else if (at && (await this.github.commitMessage(token, fullName, at))?.includes(marker)) {
+      } else if (at) {
+        // An earlier attempt committed the change there meanwhile.
         commitSha = at;
       } else {
-        // A branch of that name holds something else: nothing is written over it.
+        // The branch went meanwhile: nothing is written.
         throw refusedChange();
       }
-      let opened: OpenedPullRequest | 'refused' | undefined = await this.github.openPullRequestFrom(
-        token,
-        fullName,
-        branch,
-        location.branch,
-      );
-      if (!opened) {
-        inTime();
-        opened = await this.github.openPullRequest(token, fullName, {
-          head: branch,
-          base: location.branch,
-          title: change.title,
-          body: change.body,
-        });
-      }
-      if (opened === 'refused') throw refusedChange();
-      return { via: 'pull_request', commitSha, branch, ...opened };
+      return await this.pullRequest(token, fullName, branch, commitSha, location, change, inTime);
     } finally {
       await this.github.revoke(token);
     }
+  }
+
+  /**
+   * The pull request of a change committed on its branch: the open one, or a new one. A refusal
+   * now is not one of the change, which exists on its branch: it is tried again later.
+   */
+  private async pullRequest(
+    token: Secret,
+    fullName: string,
+    branch: string,
+    commitSha: string,
+    location: RepositoryLocation,
+    change: RepositoryConfigChange,
+    inTime: () => void,
+  ): Promise<WrittenConfigChange> {
+    let opened: OpenedPullRequest | 'refused' | undefined = await this.github.openPullRequestFrom(
+      token,
+      fullName,
+      branch,
+      location.branch,
+    );
+    if (!opened) {
+      inTime();
+      opened = await this.github.openPullRequest(token, fullName, {
+        head: branch,
+        base: location.branch,
+        title: change.title,
+        body: change.body,
+      });
+    }
+    if (opened === 'refused') throw new ChangePartlyWritten();
+    return { via: 'pull_request', commitSha, branch, ...opened };
   }
 
   async writtenChange(
@@ -233,6 +276,7 @@ export class GithubSources implements RepositorySource {
     location: RepositoryLocation,
     changeId: string,
     base?: string,
+    since?: Date,
   ): Promise<WrittenConfigChange | undefined> {
     if (
       !validBranch(location.branch) ||
@@ -255,8 +299,16 @@ export class GithubSources implements RepositorySource {
       // whole name, not only the 16 hex its branch keeps (CodeRabbit on #703).
       const branch = changeBranch(changeId);
       const pull = await this.github.pullRequestFrom(token, fullName, branch, location.branch);
+      // One closed without being merged before the operation began was an earlier, deliberate
+      // write its author closed: sent again, the change opens another (CodeRabbit on #704).
+      const earlier =
+        since !== undefined &&
+        pull?.state === 'closed' &&
+        !pull.merged &&
+        pull.createdAt.getTime() < since.getTime();
       if (
         pull &&
+        !earlier &&
         (await this.github.commitMessage(token, fullName, pull.headSha))?.includes(marker)
       )
         return {
@@ -406,10 +458,11 @@ const WRITE: TokenScope['permissions'] = {
 };
 
 /** GitHub took the branch but not the change: a rule of the repository refuses it. */
-function refusedChange(): ConflictError {
+function refusedChange(left?: { branch: string; branchHead: string }): ConflictError {
   return new ConflictError(
     'repository_refused_change',
     'GitHub refused the change: a rule of the repository may forbid it. Change the file in the repository.',
+    left,
   );
 }
 

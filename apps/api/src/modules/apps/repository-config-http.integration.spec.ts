@@ -6,8 +6,13 @@ import { Client } from 'pg';
 import { v7 as uuidv7 } from 'uuid';
 import { parse } from 'yaml';
 
+import { ServiceUnavailableException } from '@nestjs/common';
+
 import { auditLog } from '../../testing/audit-log';
 import { AppConfig } from '../../platform/config/app-config';
+import { PrismaUnitOfWork } from '../../platform/prisma/prisma-unit-of-work';
+import { ExternalOperations } from '../operations/application/external-operations';
+import { ExternalOperationsWorker } from '../operations/infrastructure/operation-recovery';
 import { noGithubWrites } from '../../testing/github-writes';
 import { tenantHttpFixture } from '../../testing/tenant-http';
 import {
@@ -38,6 +43,8 @@ scale:
   replicas: 1 # scale later
 `;
 const blobOf = (text: string) => createHash('sha1').update(text).digest('hex');
+/** The hash of the n-th commit the fake GitHub takes. */
+const commitOf = (n: number) => n.toString(16).padStart(40, 'e');
 
 /**
  * Issue #214: a Git application's shipkeep.yml as its repository holds it, whether the
@@ -57,6 +64,31 @@ describe("a Git application's shipkeep.yml over HTTP", () => {
   const messages = new Map<string, string>([[HEAD, 'Add shipkeep.yml']]);
   const written: { branch: string; text: string }[] = [];
   const pulls: { head: string; base: string; title: string; body: string }[] = [];
+  // #600: main's history from its head, newest first, which a lookup lists.
+  let history = [HEAD];
+  /** Each change's own branch, at its head, and the pull request open from it. */
+  const changeBranches = new Map<string, string>();
+  const openPulls = new Map<
+    string,
+    { number: number; url: string; state: 'open' | 'closed'; createdAt: Date }
+  >();
+  /** The number of the next pull request, refusals of commits on change branches, failures. */
+  let nextPull = 7;
+  let refuseBranchCommits = false;
+  let failOpens = 0;
+  const forwarded: string[] = [];
+  /** GitHub slow on each file read and write, within its client's 10 seconds a request. */
+  let slowMs = 0;
+  /** Whether each GitHub call ran inside an SQL transaction, and whether the account was free. */
+  const ambient: boolean[] = [];
+  const accountLocked: boolean[] = [];
+  /** Writes GitHub fails before taking them, and writes it takes but whose answer is lost. */
+  let failWrites = 0;
+  let loseAnswers = 0;
+  const probe = async () => {
+    ambient.push(fixture.app.get(PrismaUnitOfWork).inTransaction());
+    if (slowMs) await new Promise((resolve) => setTimeout(resolve, slowMs));
+  };
   const manifests: GithubManifests = {
     convert: () =>
       Promise.resolve({
@@ -89,39 +121,99 @@ describe("a Git application's shipkeep.yml over HTTP", () => {
         private: true,
       }),
     branchHead: (_token, _fullName, branch) =>
-      Promise.resolve(branch === 'main' ? mainHead : undefined),
+      Promise.resolve(branch === 'main' ? mainHead : changeBranches.get(branch)),
     file: () => Promise.resolve(file),
     ...noGithubWrites,
-    fileAt: (_token, _fullName, path, ref) =>
+    fileAt: async (_token, _fullName, path, ref) => {
+      await probe();
+      return path === 'shipkeep.yml' && (ref === mainHead || ref === 'main')
+        ? { blobSha: blobOf(file), text: file }
+        : undefined;
+    },
+    // A change's branch and pull request stay on GitHub: an attempt that comes again finds them.
+    createBranch: (_token, _fullName, branch, commit) => {
+      if (changeBranches.has(branch)) return Promise.resolve(false);
+      changeBranches.set(branch, commit);
+      return Promise.resolve(true);
+    },
+    commitMessage: (_token, _fullName, commit) => Promise.resolve(messages.get(commit)),
+    openPullRequestFrom: (_token, _fullName, head) => {
+      const pull = openPulls.get(head);
+      return Promise.resolve(
+        pull?.state === 'open' ? { number: pull.number, url: pull.url } : undefined,
+      );
+    },
+    pullRequestFrom: (_token, _fullName, head) => {
+      const pull = openPulls.get(head);
+      const headSha = changeBranches.get(head);
+      return Promise.resolve(pull && headSha ? { ...pull, headSha, merged: false } : undefined);
+    },
+    fastForwardBranch: (_token, _fullName, branch, commit) => {
+      if (!changeBranches.has(branch)) return Promise.resolve(false);
+      forwarded.push(branch);
+      changeBranches.set(branch, commit);
+      return Promise.resolve(true);
+    },
+    commits: (_token, _fullName, head, page) =>
       Promise.resolve(
-        path === 'shipkeep.yml' && (ref === mainHead || ref === 'main')
-          ? { blobSha: blobOf(file), text: file }
+        head === mainHead
+          ? history
+              .slice((page - 1) * 100, page * 100)
+              .map((sha) => ({ sha, message: messages.get(sha) ?? 'Another change' }))
           : undefined,
       ),
-    createBranch: () => Promise.resolve(true),
-    commitMessage: (_token, _fullName, commit) => Promise.resolve(messages.get(commit)),
-    openPullRequestFrom: () => Promise.resolve(undefined),
-    // No pull request of the change was ever opened: a lookup finds none.
-    pullRequestFrom: () => Promise.resolve(undefined),
-    writeFile: (_token, _fullName, change) => {
-      if (protectedBranches.has(change.branch)) return Promise.resolve('refused');
+    writeFile: async (_token, _fullName, change) => {
+      await probe();
+      // Who asked holds no lock on their account while GitHub is waited for.
+      try {
+        await admin.query('BEGIN');
+        await admin.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE NOWAIT', [
+          fixture.actors.owner.id,
+        ]);
+        accountLocked.push(false);
+      } catch {
+        accountLocked.push(true);
+      } finally {
+        await admin.query('ROLLBACK');
+      }
+      if (failWrites > 0) {
+        failWrites--;
+        throw new ServiceUnavailableException('GitHub could not be reached.');
+      }
+      if (protectedBranches.has(change.branch)) return 'refused';
+      if (refuseBranchCommits && change.branch !== 'main') return 'refused';
       written.push({ branch: change.branch, text: change.text });
-      messages.set('e'.repeat(40), change.message);
+      // Each commit its own hash, as GitHub gives.
+      const sha = commitOf(written.length);
+      messages.set(sha, change.message);
       if (change.branch === 'main') {
         file = change.text;
-        mainHead = 'e'.repeat(40);
+        mainHead = sha;
+        history = [mainHead, ...history];
+      } else changeBranches.set(change.branch, sha);
+      if (loseAnswers > 0) {
+        // GitHub took it; its answer never came back.
+        loseAnswers--;
+        throw new ServiceUnavailableException('GitHub could not be reached.');
       }
-      return Promise.resolve({
-        commitSha: 'e'.repeat(40),
-        url: `https://github.com/acme-corp/storefront/commit/${'e'.repeat(40)}`,
-      });
+      return {
+        commitSha: sha,
+        url: `https://github.com/acme-corp/storefront/commit/${sha}`,
+      };
     },
-    openPullRequest: (_token, _fullName, request) => {
+    openPullRequest: async (_token, _fullName, request) => {
+      await probe();
+      if (failOpens > 0) {
+        failOpens--;
+        throw new ServiceUnavailableException('GitHub could not be reached.');
+      }
       pulls.push({ ...request });
-      return Promise.resolve({
-        number: 7,
-        url: 'https://github.com/acme-corp/storefront/pull/7',
-      });
+      const opened = {
+        number: nextPull,
+        url: `https://github.com/acme-corp/storefront/pull/${String(nextPull)}`,
+      };
+      openPulls.set(request.head, { ...opened, state: 'open', createdAt: new Date() });
+      return opened;
     },
     revoke: (token) => {
       revoked.push(token.expose());
@@ -296,7 +388,7 @@ describe("a Git application's shipkeep.yml over HTTP", () => {
       via: 'pull_request',
       number: 7,
       url: 'https://github.com/acme-corp/storefront/pull/7',
-      commitSha: 'e'.repeat(40),
+      commitSha: commitOf(written.length),
     });
     const branch = (answer.body as { branch: string }).branch;
     expect(branch).toMatch(/^shipkeep\/config-[0-9a-f]{16}$/);
@@ -347,7 +439,7 @@ describe("a Git application's shipkeep.yml over HTTP", () => {
     const committed = await fixture
       .post(`${path()}/changes`, 'owner', { config: next, blobSha: blobOf(FILE) })
       .expect(201);
-    expect(committed.body).toMatchObject({ via: 'commit', commitSha: 'e'.repeat(40) });
+    expect(committed.body).toMatchObject({ via: 'commit', commitSha: commitOf(written.length) });
     expect(written.at(-1)).toMatchObject({ branch: 'main' });
     // Sent again, as after an answer that never arrived: the branch moved on by this very change,
     // which is answered with its commit, not written twice.
@@ -416,5 +508,383 @@ describe("a Git application's shipkeep.yml over HTTP", () => {
       .post(`${path()}/changes`, 'outsider', { config: next, blobSha: blobOf(FILE) })
       .expect(404);
     expect(written).toHaveLength(count);
+  });
+
+  // #600, ADR 0036: a change is a durable external operation. GitHub is asked outside any SQL
+  // transaction, and what it took is recorded once, even when the request could not record it.
+  describe('as a durable operation (#600)', () => {
+    const changes = () => `${path()}/changes`;
+    const latest = async () => {
+      const rows = await admin.query<{ id: string; state: string; attempts: number }>(
+        `SELECT id, state, attempts FROM external_operations
+         WHERE kind = 'repository_config_change' ORDER BY created_at DESC, id DESC LIMIT 1`,
+      );
+      expect(rows.rows).toHaveLength(1);
+      const [row] = rows.rows;
+      return row;
+    };
+    const state = async (id: string) =>
+      (
+        await admin.query<{ state: string }>(
+          'SELECT state FROM external_operations WHERE id = $1',
+          [id],
+        )
+      ).rows[0]?.state;
+    const audited = async (id: string) =>
+      (
+        await auditLog().findMany({
+          where: { action: 'application.config_written', targetId: applicationId },
+        })
+      ).filter((event) => (event.metadata as Record<string, unknown>)['operationId'] === id);
+    const change = (replicas: number) => {
+      const next = document();
+      next.scale['replicas'] = replicas;
+      return { config: next, blobSha: blobOf(FILE) };
+    };
+
+    it('writes a slow but valid change outside any transaction, with no lock on the account', async () => {
+      ambient.length = 0;
+      accountLocked.length = 0;
+      const count = written.length;
+      // Two reads and a write of 5.5 seconds each: more than the 10 seconds of a transaction.
+      slowMs = 5_500;
+      let answer: { body: unknown };
+      try {
+        answer = await fixture
+          .post(changes(), 'owner', change(7))
+          .set('Idempotency-Key', uuidv7())
+          .expect(201);
+      } finally {
+        slowMs = 0;
+      }
+      expect(answer.body).toMatchObject({ via: 'pull_request', number: 7 });
+      expect(written).toHaveLength(count + 1);
+      expect(ambient.length).toBeGreaterThanOrEqual(4);
+      expect(ambient.filter(Boolean)).toEqual([]);
+      expect(accountLocked).toEqual([false]);
+      const operation = await latest();
+      expect(operation).toMatchObject({ state: 'completed', attempts: 1 });
+      expect(await audited(operation.id)).toHaveLength(1);
+    });
+
+    it('records once what GitHub took while the audit store was down, without the user sending it again', async () => {
+      const key = uuidv7();
+      const count = written.length;
+      await admin.query(
+        `ALTER TABLE audit_events ADD CONSTRAINT test_reject_config_written
+           CHECK (action <> 'application.config_written') NOT VALID`,
+      );
+      let id: string;
+      try {
+        const refused = await fixture
+          .post(changes(), 'owner', change(8))
+          .set('Idempotency-Key', key)
+          .expect(503);
+        expect(refused.body).toMatchObject({ code: 'config_written_unrecorded' });
+        // Neither the store's error nor any credential reaches the answer.
+        expect(JSON.stringify(refused.body)).not.toMatch(/test_reject|audit_events|ghs_|jwt-for/);
+        ({ id } = await latest());
+        expect(await state(id)).toBe('applied');
+      } finally {
+        await admin.query('ALTER TABLE audit_events DROP CONSTRAINT test_reject_config_written');
+      }
+      expect(written).toHaveLength(count + 1);
+      // Recovery's job, made due now rather than in two minutes, is run by the worker.
+      await admin.query(
+        `UPDATE shipkeep_jobs.job SET start_after = now()
+         WHERE name = 'external-operations' AND data->>'operationId' = $1`,
+        [id],
+      );
+      await fixture.app.get(ExternalOperationsWorker).start();
+      await expect.poll(() => state(id), { timeout: 30_000, interval: 250 }).toBe('completed');
+      expect(await audited(id)).toHaveLength(1);
+      expect(written).toHaveLength(count + 1);
+      // The same key now answers what was written, and writes nothing again.
+      const again = await fixture
+        .post(changes(), 'owner', change(8))
+        .set('Idempotency-Key', key)
+        .expect(201);
+      expect(again.headers['idempotency-replayed']).toBe('true');
+      expect(again.body).toMatchObject({ via: 'pull_request', number: 7 });
+      expect(written).toHaveLength(count + 1);
+      expect(await audited(id)).toHaveLength(1);
+    });
+
+    it('finds the commit GitHub took when its answer was lost, even once the branch moved on', async () => {
+      await admin.query(`UPDATE projects SET git_write_mode = 'commit' WHERE id = $1`, [
+        fixture.projectId,
+      ]);
+      const count = written.length;
+      loseAnswers = 1;
+      try {
+        await fixture
+          .post(changes(), 'owner', change(9))
+          .set('Idempotency-Key', uuidv7())
+          .expect(503);
+        const { id } = await latest();
+        expect(await state(id)).toBe('pending');
+        expect(written).toHaveLength(count + 1);
+        // Someone pushed after it before recovery came.
+        messages.set('f'.repeat(40), 'Fix the port');
+        mainHead = 'f'.repeat(40);
+        history = [mainHead, ...history];
+        // Recovery, after a restart: from the stored operation alone.
+        const ended = await fixture.app.get(ExternalOperations).run(fixture.organizationId, id);
+        expect(ended).toMatchObject({
+          state: 'completed',
+          result: { via: 'commit', commitSha: commitOf(count + 1) },
+        });
+        expect(written).toHaveLength(count + 1);
+        expect(await audited(id)).toHaveLength(1);
+      } finally {
+        loseAnswers = 0;
+        file = FILE;
+        mainHead = HEAD;
+        history = [HEAD];
+        await admin.query(`UPDATE projects SET git_write_mode = 'pull_request' WHERE id = $1`, [
+          fixture.projectId,
+        ]);
+      }
+    });
+
+    it('answers identical requests at once with one change, and refuses the key with another body', async () => {
+      const key = uuidv7();
+      const count = written.length;
+      const opened = pulls.length;
+      slowMs = 300;
+      let answers: { status: number; body: unknown; headers: Record<string, string> }[];
+      try {
+        answers = await Promise.all(
+          [0, 1].map(() =>
+            fixture.post(changes(), 'owner', change(10)).set('Idempotency-Key', key).then(),
+          ),
+        );
+      } finally {
+        slowMs = 0;
+      }
+      expect(answers.map((answer) => answer.status)).toEqual([201, 201]);
+      expect(answers[1]?.body).toEqual(answers[0]?.body);
+      expect(answers.map((answer) => answer.headers['idempotency-replayed']).sort()).toEqual([
+        'false',
+        'true',
+      ]);
+      expect([written.length, pulls.length]).toEqual([count + 1, opened + 1]);
+      const reused = await fixture
+        .post(changes(), 'owner', change(11))
+        .set('Idempotency-Key', key)
+        .expect(409);
+      expect(reused.body).toMatchObject({ code: 'idempotency_key_reused' });
+      expect(written).toHaveLength(count + 1);
+    });
+
+    it('checks again who asked before each write: a withdrawn permission or a revoked credential stops it', async () => {
+      const operations = fixture.app.get(ExternalOperations);
+      const { id: userId, membershipId } = fixture.actors.environmentAdmin;
+      const count = written.length;
+      failWrites = 1;
+      await fixture
+        .post(changes(), 'environmentAdmin', change(12))
+        .set('Idempotency-Key', uuidv7())
+        .expect(503);
+      const { id } = await latest();
+      expect(await state(id)).toBe('pending');
+      // Their role in the environment is withdrawn: recovery writes nothing.
+      await admin.query(`UPDATE role_bindings SET role = 'viewer' WHERE membership_id = $1`, [
+        membershipId,
+      ]);
+      await expect(operations.run(fixture.organizationId, id)).rejects.toThrow();
+      // Given back, while their password changed: their credentials are revoked.
+      await admin.query(`UPDATE role_bindings SET role = 'admin' WHERE membership_id = $1`, [
+        membershipId,
+      ]);
+      await admin.query('UPDATE users SET security_version = security_version + 1 WHERE id = $1', [
+        userId,
+      ]);
+      try {
+        await expect(operations.run(fixture.organizationId, id)).rejects.toThrow();
+      } finally {
+        await admin.query(
+          'UPDATE users SET security_version = security_version - 1 WHERE id = $1',
+          [userId],
+        );
+      }
+      expect(await state(id)).toBe('pending');
+      expect(written).toHaveLength(count);
+      // Once they may again, it is written, and audited as theirs.
+      expect((await operations.run(fixture.organizationId, id)).state).toBe('completed');
+      expect(written).toHaveLength(count + 1);
+      expect((await audited(id)).map((event) => event.actorId)).toEqual([userId]);
+    });
+
+    it('keeps no credential in the operation of a change it writes', async () => {
+      const key = uuidv7();
+      await fixture.post(changes(), 'owner', change(15)).set('Idempotency-Key', key).expect(201);
+      const { id } = await latest();
+      const rows = await admin.query<{ row: string }>(
+        'SELECT row_to_json(o)::text AS row FROM external_operations o WHERE id = $1',
+        [id],
+      );
+      // The row is there: the check below cannot pass on nothing.
+      expect(rows.rows).toHaveLength(1);
+      const row = rows.rows[0]?.row ?? '';
+      expect(row).toContain('"actor"');
+      for (const secret of ['ghs_token', 'jwt-for-', 'sk_test_fake', 'whsec_test', 'MIIEfake', key])
+        expect(row).not.toContain(secret);
+    });
+
+    // CodeRabbit on #704.
+    it('audits once a change two users sent: written as the first, repeated as the second', async () => {
+      const count = written.length;
+      const opened = pulls.length;
+      const first = await fixture
+        .post(changes(), 'owner', change(16))
+        .set('Idempotency-Key', uuidv7())
+        .expect(201);
+      const { id: writer } = await latest();
+      // Another user, another key: GitHub holds the change already.
+      const second = await fixture
+        .post(changes(), 'environmentAdmin', change(16))
+        .set('Idempotency-Key', uuidv7())
+        .expect(201);
+      const { id: repeater } = await latest();
+      expect(second.body).toEqual(first.body);
+      expect([written.length, pulls.length]).toEqual([count + 1, opened + 1]);
+      const events = await auditLog().findMany({
+        where: {
+          action: { in: ['application.config_written', 'application.config_write_repeated'] },
+          targetId: applicationId,
+        },
+      });
+      const of = (id: string) =>
+        events
+          .filter((event) => (event.metadata as Record<string, unknown>)['operationId'] === id)
+          .map((event) => [event.action, event.actorId]);
+      expect(of(writer)).toEqual([['application.config_written', fixture.actors.owner.id]]);
+      expect(of(repeater)).toEqual([
+        ['application.config_write_repeated', fixture.actors.environmentAdmin.id],
+      ]);
+    });
+
+    // CodeRabbit on #704.
+    it('leaves the branch of a commit GitHub refused, records it, and takes it up when the change is sent again', async () => {
+      const key = uuidv7();
+      refuseBranchCommits = true;
+      let refused: { body: { details?: { branch?: string; branchHead?: string } } };
+      try {
+        refused = await fixture
+          .post(changes(), 'owner', change(21))
+          .set('Idempotency-Key', key)
+          .expect(409);
+      } finally {
+        refuseBranchCommits = false;
+      }
+      const { id } = await latest();
+      const branch = refused.body.details?.branch ?? '';
+      expect(refused.body).toMatchObject({
+        code: 'repository_refused_change',
+        details: {
+          branch: expect.stringMatching(/^shipkeep\/config-[0-9a-f]{16}$/) as string,
+          branchHead: HEAD,
+        },
+      });
+      // Left on GitHub, at the head, holding nothing of the change, and recorded as such.
+      expect(changeBranches.get(branch)).toBe(HEAD);
+      const failed = await auditLog().findMany({
+        where: { action: 'application.config_write_failed', targetId: applicationId },
+      });
+      expect(
+        failed.find((event) => (event.metadata as Record<string, unknown>)['operationId'] === id)
+          ?.metadata,
+      ).toMatchObject({
+        code: 'repository_refused_change',
+        leftBranch: branch,
+        leftBranchHead: HEAD,
+      });
+      // Someone pushes to main; the change, sent again, moves its branch up and is written.
+      messages.set('b'.repeat(40), 'Bump the README');
+      mainHead = 'b'.repeat(40);
+      history = [mainHead, ...history];
+      try {
+        const again = await fixture
+          .post(changes(), 'owner', change(21))
+          .set('Idempotency-Key', key)
+          .expect(201);
+        expect(again.body).toMatchObject({ via: 'pull_request', branch });
+        expect(forwarded).toEqual([branch]);
+      } finally {
+        mainHead = HEAD;
+        history = [HEAD];
+      }
+    });
+
+    it('opens a new pull request for a change sent again after its first was closed, even after a failed attempt', async () => {
+      const first = await fixture
+        .post(changes(), 'owner', change(22))
+        .set('Idempotency-Key', uuidv7())
+        .expect(201);
+      const { branch } = first.body as { branch: string };
+      // Its author closes it, without merging.
+      const closed = openPulls.get(branch);
+      if (!closed) throw new Error('no pull request');
+      openPulls.set(branch, {
+        ...closed,
+        state: 'closed',
+        createdAt: new Date(Date.now() - 60_000),
+      });
+      // Sent again: opening its new pull request fails once.
+      nextPull = 8;
+      failOpens = 1;
+      try {
+        await fixture
+          .post(changes(), 'owner', change(22))
+          .set('Idempotency-Key', uuidv7())
+          .expect(503);
+        const { id } = await latest();
+        // Recovery takes the closed one for no result of this operation: it opens its own.
+        const ended = await fixture.app.get(ExternalOperations).run(fixture.organizationId, id);
+        expect(ended).toMatchObject({ state: 'completed', result: { number: 8 } });
+        expect((await audited(id)).map((event) => event.action)).toEqual([
+          'application.config_written',
+        ]);
+      } finally {
+        nextPull = 7;
+        failOpens = 0;
+      }
+    });
+
+    it('records the commit GitHub took for someone whose role went before recovery came', async () => {
+      const operations = fixture.app.get(ExternalOperations);
+      const { id: userId, membershipId } = fixture.actors.environmentAdmin;
+      await admin.query(`UPDATE projects SET git_write_mode = 'commit' WHERE id = $1`, [
+        fixture.projectId,
+      ]);
+      const count = written.length;
+      loseAnswers = 1;
+      try {
+        await fixture
+          .post(changes(), 'environmentAdmin', change(17))
+          .set('Idempotency-Key', uuidv7())
+          .expect(503);
+        const { id } = await latest();
+        await admin.query(`UPDATE role_bindings SET role = 'viewer' WHERE membership_id = $1`, [
+          membershipId,
+        ]);
+        // Looking is read only, in the operation's own repository: no right to write is needed.
+        expect((await operations.run(fixture.organizationId, id)).state).toBe('completed');
+        expect(written).toHaveLength(count + 1);
+        expect((await audited(id)).map((event) => event.actorId)).toEqual([userId]);
+      } finally {
+        loseAnswers = 0;
+        await admin.query(`UPDATE role_bindings SET role = 'admin' WHERE membership_id = $1`, [
+          membershipId,
+        ]);
+        file = FILE;
+        mainHead = HEAD;
+        history = [HEAD];
+        await admin.query(`UPDATE projects SET git_write_mode = 'pull_request' WHERE id = $1`, [
+          fixture.projectId,
+        ]);
+      }
+    });
   });
 });

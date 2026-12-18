@@ -45,10 +45,26 @@ function world(
      * The latest pull request of a branch whatever its state, as a lookup reads it: its branch
      * may have been deleted since (#703).
      */
-    pullRequests?: Record<string, { number: number; url: string; headSha: string }>;
+    pullRequests?: Record<
+      string,
+      {
+        number: number;
+        url: string;
+        headSha: string;
+        state?: 'open' | 'closed';
+        merged?: boolean;
+        createdAt?: Date;
+      }
+    >;
     /** The branch's history from its head, newest first, when a lookup lists it. */
     history?: string[];
     refuseBranch?: boolean;
+    /** GitHub refuses the pull request, as it does with 422. */
+    refusePull?: boolean;
+    /** The file's blob on main now, when it changed since the change was made. */
+    mainBlob?: string;
+    /** Branches holding commits main does not: moving them to its head is no fast-forward. */
+    diverged?: string[];
   } = {},
 ) {
   const writes: { branch: string; message: string; blobSha: string }[] = [];
@@ -56,6 +72,7 @@ function world(
   const pulls: { head: string; base: string; title: string }[] = [];
   const scopes: TokenScope[] = [];
   const revoked: string[] = [];
+  const forwarded: string[] = [];
   const heads: Record<string, string> = { main: HEAD, ...options.existing };
   const messages: Record<string, string> = { ...options.messages };
   let refused = false;
@@ -77,7 +94,12 @@ function world(
       Promise.resolve(heads[branch]),
     fileAt: (_token: Secret, _fullName: string, _path: string, ref: string) =>
       Promise.resolve({
-        blobSha: refused && ref === 'main' ? (options.blobAfterRefusal ?? BLOB) : BLOB,
+        blobSha:
+          refused && ref === 'main'
+            ? (options.blobAfterRefusal ?? BLOB)
+            : ref === HEAD || ref === 'main'
+              ? (options.mainBlob ?? BLOB)
+              : BLOB,
         text: 'version: 1\nname: web\n',
       }),
     createBranch: (_token: Secret, _fullName: string, branch: string, commit: string) => {
@@ -111,7 +133,15 @@ function world(
       Promise.resolve(options.open?.[head]),
     pullRequestFrom: (_token: Secret, _fullName: string, head: string, base: string) => {
       expect(base).toBe('main');
-      return Promise.resolve(options.pullRequests?.[head]);
+      const pull = options.pullRequests?.[head];
+      return Promise.resolve(
+        pull && {
+          state: 'open' as const,
+          merged: false,
+          createdAt: new Date('2026-12-01T00:00:00Z'),
+          ...pull,
+        },
+      );
     },
     commits: (_token: Secret, _fullName: string, head: string, page: number) => {
       expect(head).toBe(heads['main']);
@@ -128,8 +158,15 @@ function world(
       _fullName: string,
       request: { head: string; base: string; title: string },
     ) => {
+      if (options.refusePull) return Promise.resolve('refused' as const);
       pulls.push({ head: request.head, base: request.base, title: request.title });
       return Promise.resolve({ number: 12, url: 'https://github.com/acme-corp/web/pull/12' });
+    },
+    fastForwardBranch: (_token: Secret, _fullName: string, branch: string, commit: string) => {
+      if (options.diverged?.includes(branch) || !(branch in heads)) return Promise.resolve(false);
+      forwarded.push(branch);
+      heads[branch] = commit;
+      return Promise.resolve(true);
     },
     revoke: (token: Secret) => {
       revoked.push(token.expose());
@@ -150,6 +187,8 @@ function world(
     pulls,
     scopes,
     revoked,
+    forwarded,
+    heads,
   };
 }
 
@@ -265,6 +304,7 @@ describe("a change of a Git application's file, written to its repository (#214)
     const w = world({
       existing: { [BRANCH]: other },
       messages: { [other]: "Someone else's commit" },
+      diverged: [BRANCH],
     });
     await expect(
       w.sources.writeConfig('org', location, change('pull_request')),
@@ -359,6 +399,28 @@ describe("a change of a Git application's file, written to its repository (#214)
       expect(await unopened.sources.writtenChange('org', location, ID, HEAD)).toBeUndefined();
     });
 
+    it('takes no closed, unmerged pull request from before the operation began for its own (CodeRabbit on #704)', async () => {
+      const began = new Date('2026-12-18T12:00:00Z');
+      const before = new Date('2026-12-18T11:00:00Z');
+      const pull = { number: 9, url: 'https://github.com/acme-corp/web/pull/9', headSha: ours };
+      const lookup = (state: 'open' | 'closed', merged: boolean, createdAt: Date, since?: Date) =>
+        world({
+          messages: { [ours]: message },
+          pullRequests: { [BRANCH]: { ...pull, state, merged, createdAt } },
+          history: [HEAD],
+        }).sources.writtenChange('org', location, ID, HEAD, since);
+      // Closed without being merged before this operation: an earlier, deliberate write that its
+      // author closed. A change sent again must be able to open another.
+      expect(await lookup('closed', false, before, began)).toBeUndefined();
+      // Anything else is the change's: open, merged, made since, or no operation to compare with.
+      expect(await lookup('open', false, before, began)).toMatchObject({ number: 9 });
+      expect(await lookup('closed', true, before, began)).toMatchObject({ number: 9 });
+      expect(await lookup('closed', false, new Date('2026-12-18T12:00:01Z'), began)).toMatchObject({
+        number: 9,
+      });
+      expect(await lookup('closed', false, before)).toMatchObject({ number: 9 });
+    });
+
     it('finds its commit among those since its base, once later commits moved the branch on', async () => {
       const w = world({
         existing: { main: later[1] ?? '' },
@@ -437,6 +499,94 @@ describe("a change of a Git application's file, written to its repository (#214)
       for (const base of ['HEAD', 'main', `${HEAD}x`, ''])
         expect(await w.sources.writtenChange('org', location, ID, base)).toBeUndefined();
       expect(w.scopes).toEqual([]);
+    });
+  });
+
+  // CodeRabbit on #704: GitHub can take the change's branch and commit, then refuse its pull request.
+  describe('a pull request refused once the change is committed on its branch (#600)', () => {
+    it('is never a refusal: the change exists on its branch, and its pull request is tried again', async () => {
+      const w = world({ refusePull: true });
+      await expect(
+        w.sources.writeConfig('org', location, change('pull_request')),
+      ).rejects.toMatchObject({ kind: 'unavailable', code: 'config_pull_request_refused' });
+      expect(w.writes.map((write) => write.branch)).toEqual([BRANCH]);
+      // Before its commit, a refusal is one: nothing of the change was written.
+      const branchRefused = world({ refuseBranch: true });
+      await expect(
+        branchRefused.sources.writeConfig('org', location, change('pull_request')),
+      ).rejects.toMatchObject({ code: 'repository_refused_change' });
+    });
+
+    it('opens it from the branch a later attempt finds holding the change, even once the file moved on', async () => {
+      const ours = 'e'.repeat(40);
+      for (const mode of ['pull_request', 'commit'] as const) {
+        const w = world({
+          existing: { [BRANCH]: ours },
+          messages: { [ours]: `Change the configuration of web\n\n${MARKER}` },
+          mainBlob: 'd'.repeat(40),
+        });
+        expect(await w.sources.writeConfig('org', location, change(mode))).toEqual({
+          via: 'pull_request',
+          commitSha: ours,
+          branch: BRANCH,
+          number: 12,
+          url: 'https://github.com/acme-corp/web/pull/12',
+        });
+        expect([w.writes, w.branches]).toEqual([[], []]);
+        expect(w.pulls).toEqual([
+          { head: BRANCH, base: 'main', title: 'Change the configuration of web' },
+        ]);
+      }
+      // A branch of that name holding something else is not taken up: the file decides.
+      const foreign = world({
+        existing: { [BRANCH]: ours },
+        messages: { [ours]: 'Someone else' },
+        mainBlob: 'd'.repeat(40),
+      });
+      await expect(
+        foreign.sources.writeConfig('org', location, change('pull_request')),
+      ).rejects.toMatchObject({ code: 'config_file_changed' });
+    });
+  });
+
+  // CodeRabbit on #704: a branch made for a change that GitHub then refused is an effect outside.
+  describe('a change branch that holds no change (#600)', () => {
+    it('is left as it is when GitHub refuses the commit on it, and the refusal names it (CodeRabbit on #704)', async () => {
+      // GitHub deletes a ref unconditionally: a branch another writer moved meanwhile would go.
+      for (const existing of [{}, { [BRANCH]: HEAD }]) {
+        const w = world({ refuse: BRANCH, existing });
+        await expect(
+          w.sources.writeConfig('org', location, change('pull_request')),
+        ).rejects.toMatchObject({
+          code: 'repository_refused_change',
+          details: { branch: BRANCH, branchHead: HEAD },
+        });
+        expect(w.heads[BRANCH]).toBe(HEAD);
+      }
+      // Refused before any branch was made: it names none.
+      const before = world({ refuseBranch: true });
+      const refusal: unknown = await before.sources
+        .writeConfig('org', location, change('pull_request'))
+        .catch((error: unknown) => error);
+      expect(refusal).toMatchObject({ code: 'repository_refused_change', details: undefined });
+    });
+
+    it('is moved up to the head when a later attempt finds it behind without the change, never failing on it', async () => {
+      const older = 'f'.repeat(40);
+      const w = world({ existing: { [BRANCH]: older } });
+      expect(await w.sources.writeConfig('org', location, change('pull_request'))).toMatchObject({
+        via: 'pull_request',
+        commitSha: COMMIT,
+        branch: BRANCH,
+      });
+      expect(w.forwarded).toEqual([BRANCH]);
+      expect(w.writes.map((write) => write.branch)).toEqual([BRANCH]);
+      // One holding commits the head does not have is never moved, nor written over.
+      const foreign = world({ existing: { [BRANCH]: older }, diverged: [BRANCH] });
+      await expect(
+        foreign.sources.writeConfig('org', location, change('pull_request')),
+      ).rejects.toMatchObject({ code: 'repository_refused_change' });
+      expect(foreign.writes).toEqual([]);
     });
   });
 

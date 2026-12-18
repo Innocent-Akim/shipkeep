@@ -216,6 +216,28 @@ export class GithubApiClient implements GithubApi {
     throw githubUnavailable();
   }
 
+  async fastForwardBranch(
+    token: Secret,
+    fullName: string,
+    branch: string,
+    commit: string,
+  ): Promise<boolean> {
+    if (!validRepository(fullName, branch) || !validCommit(commit)) throw githubUnavailable();
+    // Never forced: GitHub refuses (422) an update that is no fast-forward, so a branch holding
+    // commits `commit` does not have keeps them.
+    const answer = await this.call(
+      'PATCH',
+      `/repos/${repositoryPath(fullName)}/git/refs/${refPath(branch)}`,
+      token,
+      { sha: commit, force: false },
+      'json',
+      [422],
+    );
+    if (answer.status === 200) return true;
+    if (answer.status === 404 || answer.status === 422) return false;
+    throw githubUnavailable();
+  }
+
   async commitMessage(
     token: Secret,
     fullName: string,
@@ -399,7 +421,7 @@ export class GithubApiClient implements GithubApi {
    * any other is JSON, read up to `MAX_ANSWER`.
    */
   private async call(
-    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+    method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     path: string,
     credential: Secret,
     body?: object,
@@ -447,6 +469,11 @@ export class GithubApiClient implements GithubApi {
 /** `owner/name`, each part a URL path segment. */
 function repositoryPath(fullName: string): string {
   return fullName.split('/').map(encodeURIComponent).join('/');
+}
+
+/** `heads/<branch>`, each part of the branch a URL path segment. */
+function refPath(branch: string): string {
+  return ['heads', ...branch.split('/')].map(encodeURIComponent).join('/');
 }
 
 /** `owner/name/contents/path`, each part a URL path segment. */
