@@ -9,6 +9,7 @@ import {
   ROUTE_ACCESS,
   type RouteAccess,
 } from '../modules/identity/interface/route-access';
+import { LEGAL_ACCOUNT_EXEMPT, LEGAL_DPA_EXEMPT } from '../modules/legal/interface/legal-access';
 import { ANONYMOUS } from '../platform/http/allow-anonymous';
 
 export interface RouteRow {
@@ -18,6 +19,10 @@ export interface RouteRow {
   readonly anonymous: boolean;
   readonly access: RouteAccess | undefined;
   readonly bearer: Permission | undefined;
+  /** Open to an account that has not accepted the current terms (ADR 0037, section 9). */
+  readonly legalExempt: boolean;
+  /** A change open to an organization that has not accepted the current DPA. */
+  readonly dpaExempt: boolean;
   /** Declared open while its organization is suspended (ADR 0037). */
   readonly openWhileSuspended: boolean;
 }
@@ -46,6 +51,11 @@ export function routeInventory(modules: ModulesContainer, reflector: Reflector):
           anonymous: reflector.getAllAndOverride<boolean | undefined>(ANONYMOUS, targets) === true,
           access: reflector.getAllAndOverride<RouteAccess | undefined>(ROUTE_ACCESS, targets),
           bearer: reflector.getAllAndOverride<Permission | undefined>(API_TOKEN_ACCESS, targets),
+          legalExempt:
+            reflector.getAllAndOverride<boolean | undefined>(LEGAL_ACCOUNT_EXEMPT, targets) ===
+            true,
+          dpaExempt:
+            reflector.getAllAndOverride<boolean | undefined>(LEGAL_DPA_EXEMPT, targets) === true,
           openWhileSuspended:
             reflector.getAllAndOverride<boolean | undefined>(ALLOW_WHILE_SUSPENDED, targets) ===
             true,

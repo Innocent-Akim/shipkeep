@@ -13,6 +13,8 @@ import { AppConfig } from '../../../platform/config/app-config';
 import { ANONYMOUS, SIGNED_BODY } from '../../../platform/http/allow-anonymous';
 import { OrganizationSuspensions } from '../../organizations/application/organization-suspensions';
 import { TenantAccess } from '../../organizations/application/tenant-access';
+import { LegalAcceptances } from '../../legal/application/legal-acceptances';
+import { LEGAL_ACCOUNT_EXEMPT, LEGAL_DPA_EXEMPT } from '../../legal/interface/legal-access';
 import { QuotaRefusals } from '../../quotas/application/quota-refusals';
 import { RequestRates } from '../../quotas/application/request-rates';
 import { QuotaRateLimitedError } from '../../quotas/domain/quota';
@@ -60,6 +62,7 @@ export class IdentityGuard implements CanActivate {
     private readonly tenants: TenantAccess,
     private readonly suspensions: OrganizationSuspensions,
     @Inject(IDENTITY_THROTTLE) private readonly throttle: IdentityThrottle,
+    private readonly legal: LegalAcceptances,
     private readonly rates: RequestRates,
     private readonly refusals: QuotaRefusals,
   ) {}
@@ -87,7 +90,7 @@ export class IdentityGuard implements CanActivate {
     if (!access) throw new AuthenticationError();
     const target = routeTarget(access, request.params);
     if (request.headers.authorization !== undefined) {
-      await this.bearer(context, request, access, target);
+      await this.bearer(context, request, access, target, unsafe);
       await this.unlessSuspended(context, unsafe, access, target);
       return true;
     }
@@ -119,10 +122,13 @@ export class IdentityGuard implements CanActivate {
     // check (routeTarget, above) runs earlier, and its refusal is the same for everyone.
     const shown = request.headers[SHOWN_ACCOUNT];
     if (shown !== undefined && shown !== user.id) throw sessionAccountChanged();
-    if (access.kind === 'tenant') {
-      await this.tenants.require(user.id, access.permission, target);
+    // Before the target is looked up too: an account that has terms to accept learns nothing of it.
+    await this.requireAccountTerms(context, user.id);
+    if (access.kind === 'tenant') await this.tenants.require(user.id, access.permission, target);
+    // Refused new work, like refused access, costs the organization none of its API quota.
+    await this.requireOrganizationDpa(context, access, target, unsafe);
+    if (access.kind === 'tenant')
       await this.admitOrganization(context, target, { kind: 'user', id: user.id, ip });
-    }
     await this.unlessSuspended(context, unsafe, access, target);
     request.identity = {
       kind: 'session',
@@ -200,6 +206,7 @@ export class IdentityGuard implements CanActivate {
     request: IdentityRequest,
     access: RouteAccess,
     target: ResourceContext,
+    unsafe: boolean,
   ): Promise<void> {
     const values = request.rawHeaders.filter(
       (value, index) => index % 2 === 0 && value.toLowerCase() === 'authorization',
@@ -220,7 +227,16 @@ export class IdentityGuard implements CanActivate {
     const expected = access.kind === 'tenant' ? access.permission : 'profile.read';
     if (!value || permission !== expected) throw new AuthenticationError();
     const credential = new Secret(value);
-    const { user, token } = await this.tokens.authenticate(credential, permission, target);
+    // The credential, then the account's terms, then its access to the target: as for a session,
+    // an account with terms to accept learns nothing of the target.
+    const { user, token } = await this.tokens.authenticate(
+      credential,
+      permission,
+      target,
+      new Date(),
+      (account) => this.requireAccountTerms(context, account.id),
+    );
+    await this.requireOrganizationDpa(context, access, target, unsafe);
     if (access.kind === 'tenant')
       await this.admitOrganization(context, target, {
         kind: 'api_token',
@@ -237,5 +253,42 @@ export class IdentityGuard implements CanActivate {
       securityVersion: user.securityVersion,
       expiresAt: token.expiresAt,
     };
+  }
+
+  /**
+   * After a new version of the terms, the account's requests answer `403 legal_acceptance_required`
+   * until it accepts, except the routes marked exempt (ADR 0037, section 9). Nothing is read when
+   * the installation asks for no terms.
+   */
+  private async requireAccountTerms(context: ExecutionContext, userId: string): Promise<void> {
+    if (this.marked(context, LEGAL_ACCOUNT_EXEMPT)) return;
+    await this.legal.requireAccount(userId);
+  }
+
+  /**
+   * An organization without the current DPA refuses new work, `409 dpa_acceptance_required`,
+   * until an owner accepts it. Reads stay open, and so do the changes marked exempt: accepting it
+   * and leaving. Checked after the caller's access to the organization, so that it tells nothing
+   * to someone who has none.
+   */
+  private async requireOrganizationDpa(
+    context: ExecutionContext,
+    access: RouteAccess,
+    target: ResourceContext,
+    unsafe: boolean,
+  ): Promise<void> {
+    if (access.kind !== 'tenant' || !unsafe || this.marked(context, LEGAL_DPA_EXEMPT)) return;
+    // routeTarget checked it already: a tenant route always names its organization.
+    if (target.organizationId === undefined) throw new AuthenticationError();
+    await this.legal.requireOrganization(target.organizationId);
+  }
+
+  private marked(context: ExecutionContext, key: string): boolean {
+    return (
+      this.reflector.getAllAndOverride<boolean | undefined>(key, [
+        context.getHandler(),
+        context.getClass(),
+      ]) === true
+    );
   }
 }

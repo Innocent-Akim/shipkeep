@@ -4,11 +4,19 @@ import { Controller, Get, type INestApplication, Post, Req } from '@nestjs/commo
 import { ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
-import { NotFoundError, organizationSuspendedError, Secret } from '@shipkeep/domain';
+import {
+  dpaAcceptanceRequired,
+  LegalAcceptanceRequiredError,
+  NotFoundError,
+  organizationSuspendedError,
+  Secret,
+} from '@shipkeep/domain';
 import request from 'supertest';
 
 import { OrganizationSuspensions } from '../../organizations/application/organization-suspensions';
 import { TenantAccess } from '../../organizations/application/tenant-access';
+import { LegalAcceptances } from '../../legal/application/legal-acceptances';
+import { DpaAcceptanceExempt, LegalAcceptanceExempt } from '../../legal/interface/legal-access';
 import { QuotaRefusals } from '../../quotas/application/quota-refusals';
 import { RequestRates } from '../../quotas/application/request-rates';
 import { ApiQuotaExempt } from '../../quotas/interface/api-quota-exempt';
@@ -20,6 +28,7 @@ import { IDENTITY_THROTTLE, type IdentityThrottle } from '../application/identit
 import { SessionCommands } from '../application/session-commands';
 import { ApiTokenAuthentication } from '../application/api-token-authentication';
 import { AuthenticationError } from '../domain/identity-policy';
+import { TokenPermissionError } from '../domain/token-permission-error';
 
 import { AllowSignedBody } from '../../../platform/http/allow-anonymous';
 
@@ -51,6 +60,19 @@ class FixtureController {
   @RequireTenant('deploy.run', 'environment')
   @AllowApiToken('deploy.run')
   resourceWrite() {
+    return { ok: true };
+  }
+  @Post('dpa/:organizationId')
+  @RequireTenant('billing.manage', 'organization')
+  @DpaAcceptanceExempt()
+  acceptDpa() {
+    return { ok: true };
+  }
+  @Get('session')
+  @AllowAccount()
+  @AllowApiToken('profile.read')
+  @LegalAcceptanceExempt()
+  session() {
     return { ok: true };
   }
   @Post('exports/:organizationId')
@@ -116,6 +138,8 @@ describe('identity HTTP guards', () => {
   const authenticate = vi.fn<SessionCommands['authenticate']>();
   const authenticateToken = vi.fn<ApiTokenAuthentication['authenticate']>();
   const requireTenant = vi.fn<TenantAccess['require']>();
+  const requireAccount = vi.fn<LegalAcceptances['requireAccount']>();
+  const requireOrganization = vi.fn<LegalAcceptances['requireOrganization']>();
   const assertNotSuspended = vi.fn<OrganizationSuspensions['assertNotSuspended']>();
   const acquire = vi.fn<IdentityThrottle['acquire']>();
   const admit = vi.fn<RequestRates['admit']>();
@@ -130,6 +154,7 @@ describe('identity HTTP guards', () => {
       providers: [
         { provide: AppConfig, useValue: config },
         { provide: TenantAccess, useValue: { require: requireTenant } },
+        { provide: LegalAcceptances, useValue: { requireAccount, requireOrganization } },
         { provide: OrganizationSuspensions, useValue: { assertNotSuspended } },
         { provide: SessionCommands, useValue: { authenticate } },
         { provide: ApiTokenAuthentication, useValue: { authenticate: authenticateToken } },
@@ -152,6 +177,8 @@ describe('identity HTTP guards', () => {
     vi.clearAllMocks();
     mail.enabled = true;
     requireTenant.mockResolvedValue(undefined);
+    requireAccount.mockResolvedValue(undefined);
+    requireOrganization.mockResolvedValue(undefined);
     assertNotSuspended.mockResolvedValue(undefined);
     admit.mockResolvedValue({ allowed: true });
     record.mockResolvedValue(true);
@@ -337,7 +364,13 @@ describe('identity HTTP guards', () => {
       },
     });
     await http().get(resourcePath).set('Authorization', `Bearer ${value}`).expect(200);
-    expect(authenticateToken).toHaveBeenCalledWith(expect.any(Secret), 'environment.read', target);
+    expect(authenticateToken).toHaveBeenCalledWith(
+      expect.any(Secret),
+      'environment.read',
+      target,
+      expect.any(Date),
+      expect.any(Function),
+    );
     // A token's requests count for its organization too, its own id the actor of a refusal.
     expect(admit).toHaveBeenCalledWith(organizationId);
     admit.mockResolvedValueOnce({ allowed: false, limit: 5, retryAfterSeconds: 3 });
@@ -353,6 +386,104 @@ describe('identity HTTP guards', () => {
       .expect(401);
     expect(authenticateToken).not.toHaveBeenCalled();
     expect(acquire).toHaveBeenCalledTimes(3);
+  });
+
+  const terms = {
+    document: 'terms',
+    url: 'https://legal.example.com/terms/2',
+    version: '2',
+  } as const;
+  const dpa = { document: 'dpa', url: 'https://legal.example.com/dpa/1', version: '1' } as const;
+  const write = (path: string) =>
+    http().post(path).set('Cookie', cookie).set('Origin', origin).set('X-Shipkeep-CSRF', csrf);
+  const asBearer = (permission: 'profile.read' | 'deploy.run') =>
+    authenticateToken.mockImplementation(async (_value, _permission, _target, _now, before) => {
+      const session = await authenticate(new Secret(value));
+      await before?.(session.user);
+      return {
+        user: session.user,
+        token: {
+          id: 'api-token-id',
+          userId: session.user.id,
+          name: 'Fixture',
+          tokenHash: 'hash',
+          scopes: [{ permission, ...(permission === 'deploy.run' ? target : {}) }],
+          securityVersion: 1,
+          createdAt: new Date(),
+          expiresAt: session.session.expiresAt,
+          revokedAt: null,
+          lastUsedAt: null,
+          project: null,
+        },
+      };
+    });
+
+  it('holds every request of an account with terms to accept, but its session (#711)', async () => {
+    requireAccount.mockRejectedValue(new LegalAcceptanceRequiredError([terms]));
+    const refused = await http().get('/fixture/private').set('Cookie', cookie).expect(403);
+    expect(refused.body).toMatchObject({
+      code: 'legal_acceptance_required',
+      details: { documents: [terms] },
+    });
+    expect(requireAccount).toHaveBeenCalledWith('user-id');
+    await write('/fixture/private').expect(403);
+    // Refused before the target is looked up: nothing about it leaks.
+    await http().get(resourcePath).set('Cookie', cookie).expect(403);
+    expect(requireTenant).not.toHaveBeenCalled();
+    // API tokens of the account are held too.
+    asBearer('deploy.run');
+    await http().post(resourcePath).set('Authorization', `Bearer ${value}`).expect(403);
+    asBearer('profile.read');
+    // Reading the session, by cookie or by token, stays open: it says what to accept.
+    await http().get('/fixture/session').set('Cookie', cookie).expect(200);
+    await http().get('/fixture/session').set('Authorization', `Bearer ${value}`).expect(200);
+    // Anonymous routes never ask.
+    requireAccount.mockClear();
+    await http().get('/fixture/public').expect(200);
+    expect(requireAccount).not.toHaveBeenCalled();
+    // Once accepted, everything goes through again.
+    requireAccount.mockResolvedValue(undefined);
+    await http().get('/fixture/private').set('Cookie', cookie).expect(200);
+  });
+
+  it("checks the terms of a token's account before its access to the target (#711)", async () => {
+    requireAccount.mockRejectedValue(new LegalAcceptanceRequiredError([terms]));
+    // The credential is valid; the account has lost its access to the organization meanwhile.
+    authenticateToken.mockImplementation(async (_value, _permission, _target, _now, before) => {
+      const session = await authenticate(new Secret(value));
+      await before?.(session.user);
+      throw new TokenPermissionError();
+    });
+    const refused = await http().post(resourcePath).set('Authorization', `Bearer ${value}`);
+    // The terms answer first, as for a session: nothing is said about the target.
+    expect(refused.status).toBe(403);
+    expect(refused.body).toMatchObject({ code: 'legal_acceptance_required' });
+    expect(requireAccount).toHaveBeenCalledWith('user-id');
+    requireAccount.mockResolvedValue(undefined);
+    const denied = await http().post(resourcePath).set('Authorization', `Bearer ${value}`);
+    expect(denied.body).toMatchObject({ code: 'api_token_permission_denied' });
+  });
+
+  it("refuses an organization's new work, never its reads, until its DPA is accepted (#711)", async () => {
+    requireOrganization.mockRejectedValue(dpaAcceptanceRequired(dpa));
+    const refused = await write(resourcePath).expect(409);
+    expect(refused.body).toMatchObject({ code: 'dpa_acceptance_required', details: dpa });
+    // Checked after the caller's access to it, for this organization.
+    expect(requireTenant).toHaveBeenCalledWith('user-id', 'deploy.run', target);
+    expect(requireOrganization).toHaveBeenCalledWith(organizationId);
+    asBearer('deploy.run');
+    await http().post(resourcePath).set('Authorization', `Bearer ${value}`).expect(409);
+    requireOrganization.mockClear();
+    await http().get(resourcePath).set('Cookie', cookie).expect(200);
+    await http().get(resourcePath).set('Authorization', `Bearer ${value}`).expect(200);
+    // Accepting it is no new work; account routes belong to no organization.
+    await write(`/fixture/dpa/${organizationId}`).expect(201);
+    await write('/fixture/private').expect(201);
+    expect(requireOrganization).not.toHaveBeenCalled();
+    // Someone without access learns nothing of the organization's DPA.
+    requireTenant.mockRejectedValue(new NotFoundError('resource'));
+    await write(resourcePath).expect(404);
+    expect(requireOrganization).not.toHaveBeenCalled();
   });
 
   it('requires matching origin and session-bound CSRF for cookie mutations', async () => {
@@ -425,7 +556,13 @@ describe('identity HTTP guards', () => {
       .expect(201);
     expect(response.body).toEqual({ kind: 'api_token' });
     expect(authenticate).not.toHaveBeenCalled();
-    expect(authenticateToken).toHaveBeenCalledWith(expect.any(Secret), 'profile.read', {});
+    expect(authenticateToken).toHaveBeenCalledWith(
+      expect.any(Secret),
+      'profile.read',
+      {},
+      expect.any(Date),
+      expect.any(Function),
+    );
     expect(acquire).toHaveBeenCalledTimes(1);
     await http().post('/fixture/token').set('Cookie', cookie).expect(403);
   });

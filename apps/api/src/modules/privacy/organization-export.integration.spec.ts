@@ -89,6 +89,12 @@ describe('organization export against PostgreSQL', () => {
        VALUES ($1, $2, $3, 'web.example.com', now())`,
       [uuidv7(), fixture.organizationId, applicationId],
     );
+    // The DPA its owner accepted for it (#711).
+    await admin.query(
+      `INSERT INTO legal_acceptances (id, user_id, organization_id, document, version, accepted_at)
+       VALUES ($1, $2, $3, 'dpa', '1.0', '2026-12-18T10:00:00Z')`,
+      [uuidv7(), fixture.actors.owner.id, fixture.organizationId],
+    );
     // Its own server limit, and what was measured of its registry.
     await admin.query(
       `INSERT INTO organization_quotas (organization_id, servers, updated_at) VALUES ($1, 3, now())`,
@@ -163,9 +169,18 @@ describe('organization export against PostgreSQL', () => {
     expect(lines[0]).toMatchObject({ type: 'export', format: 'shipkeep.organization-export' });
     expect(Object.keys(lines[0]?.['notIncluded'] as object).sort()).toEqual([
       'images',
+      'legalTexts',
       'logs',
       'metrics',
       'secrets',
+    ]);
+    expect(byType('dpa_acceptance')).toEqual([
+      expect.objectContaining({
+        document: 'dpa',
+        version: '1.0',
+        acceptedBy: fixture.actors.owner.id,
+        acceptedAt: '2026-12-18T10:00:00.000Z',
+      }),
     ]);
     expect(byType('quota')).toEqual([
       expect.objectContaining({ id: fixture.organizationId, servers: 3, registryBytes: null }),

@@ -8,6 +8,7 @@ import {
   IdentityRequestError,
   requestProblem,
 } from '../identity/identity-api';
+import { LegalGate } from '../identity/legal-gate';
 import { ShownAccount } from '../identity/shown-account';
 
 export type Schema<T extends keyof components['schemas']> = components['schemas'][T];
@@ -17,6 +18,7 @@ export type Environment = Schema<'EnvironmentDto'>;
 export type RegistryCredentials = Schema<'RegistryCredentialsDto'>;
 export type OrganizationMetrics = Schema<'OrganizationMetricsDto'>;
 export type OrganizationMetricsRange = '24h' | '7d' | '30d';
+export type OrganizationDpa = Schema<'OrganizationDpaDto'>;
 export type QuotaUsage = Schema<'QuotaUsageDto'>;
 export type OrganizationAllowance = Schema<'OrganizationAllowanceDto'>;
 type Result<T> = { data?: T; error?: unknown; response: Response };
@@ -27,15 +29,22 @@ export class WorkspaceApi {
   private readonly document = inject(DOCUMENT);
   private readonly send = inject(IDENTITY_FETCH);
   private readonly shown = inject(ShownAccount);
+  private readonly legal = inject(LegalGate);
   protected readonly origin = this.document.location.origin;
   protected readonly client = createShipkeepClient({
     baseUrl: this.origin,
-    fetch: async (input: Request) =>
-      this.shown.observe(
-        await this.send(
-          browserRequest(input, this.origin, this.document.cookie, undefined, this.shown.id()),
+    fetch: async (input: Request) => {
+      // Before it is sent: a refusal of a request older than the last acceptance raises nothing.
+      const generation = this.legal.generation();
+      return this.legal.observe(
+        await this.shown.observe(
+          await this.send(
+            browserRequest(input, this.origin, this.document.cookie, undefined, this.shown.id()),
+          ),
         ),
-      ),
+        generation,
+      );
+    },
   });
 
   /** Requests of the organization over the environments this account reads (ADR 0024). */
@@ -66,6 +75,26 @@ export class WorkspaceApi {
   ): Promise<Schema<'OrganizationCreatedDto'>> {
     return this.required(() =>
       this.client.POST('/api/v1/organizations', { body, params: this.mutation(key) }),
+    );
+  }
+  /** The organization's data processing agreement, and whether it accepted the current one. */
+  organizationDpa(organizationId: string): Promise<OrganizationDpa> {
+    return this.required(() =>
+      this.client.GET('/api/v1/organizations/{organizationId}/dpa', {
+        params: { path: { organizationId } },
+      }),
+    );
+  }
+  /** An owner accepts the current DPA for the organization (ADR 0037, section 9). */
+  async acceptDpa(organizationId: string, version: string): Promise<void> {
+    await this.execute(() =>
+      this.client.POST('/api/v1/organizations/{organizationId}/dpa/accept', {
+        body: { version },
+        params: {
+          header: { Origin: this.origin, 'X-Shipkeep-CSRF': '' },
+          path: { organizationId },
+        },
+      }),
     );
   }
   updateOrganization(

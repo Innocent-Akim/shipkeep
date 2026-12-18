@@ -7,12 +7,14 @@ import {
   type IdentitySchema,
   type SessionProfile,
 } from './identity-api';
+import { LegalGate } from './legal-gate';
 import { ShownAccount } from './shown-account';
 
 @Injectable({ providedIn: 'root' })
 export class SessionStore {
   private readonly api = inject(IdentityApi);
   private readonly shown = inject(ShownAccount);
+  private readonly legal = inject(LegalGate);
   private readonly document = inject(DOCUMENT);
   private readonly current = signal<SessionProfile | null>(null);
   private readonly status = signal<'loading' | 'anonymous' | 'authenticated' | 'unavailable'>(
@@ -46,7 +48,10 @@ export class SessionStore {
     this.status.set('loading');
     try {
       const profile = await this.api.session();
-      if (revision === this.revision) this.accept(profile);
+      if (revision !== this.revision) return;
+      this.accept(profile);
+      // What the account must accept before anything else: the page shows it instead (#711).
+      this.legal.set(profile.pendingDocuments);
     } catch (error: unknown) {
       if (revision !== this.revision) return;
       this.current.set(null);
@@ -71,7 +76,10 @@ export class SessionStore {
       if (revision === this.revision && this.status() === 'loading') void this.refresh();
       throw error;
     }
-    if (revision === this.revision) this.accept(profile);
+    if (revision !== this.revision) return;
+    this.accept(profile);
+    // Whatever another account had to accept is not this one's: its first request says (#711).
+    this.legal.clear();
   }
   /** Keeps an account whose deletion was asked; like a login, it signs the account in. */
   async keep(body: IdentitySchema<'LoginCredentialsDto'>, key: string): Promise<void> {
@@ -132,5 +140,6 @@ export class SessionStore {
     ++this.revision;
     this.current.set(null);
     this.status.set('anonymous');
+    this.legal.clear();
   }
 }

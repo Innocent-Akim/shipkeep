@@ -1,7 +1,15 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
+import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 
+import { AuthOptions } from '../identity/auth-options';
 import { MutationRunner } from '../identity/mutation-runner';
 import { SessionStore } from '../identity/session-store';
 import { Icon } from '../shell/icon';
@@ -157,6 +165,36 @@ import { type OrganizationAllowance, WorkspaceApi } from './workspace-api';
                 {{ 'Creating an organization makes you its owner, so it needs your password.' | t }}
               </p>
             </div>
+            @if (dpa(); as dpa) {
+              <div class="flex flex-col gap-1.5">
+                <div class="flex items-start gap-2.5">
+                  <input
+                    id="organization-dpa"
+                    type="checkbox"
+                    formControlName="dpa"
+                    aria-describedby="organization-dpa-hint"
+                  />
+                  <label for="organization-dpa" class="pt-0.5 text-[12.5px] text-fg2">{{
+                    'I accept the data processing agreement, version {version}, for this organization.'
+                      | t: { version: dpa.version }
+                  }}</label>
+                </div>
+                <p id="organization-dpa-hint" class="text-[11.5px] text-dim">
+                  {{
+                    'It covers the personal data your applications send through this service, such as their logs.'
+                      | t
+                  }}
+                  <a
+                    [href]="dpa.url"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="inline-flex items-center gap-1 text-fg3 underline hover:text-fg"
+                    >{{ 'Read the data processing agreement' | t
+                    }}<sk-icon name="external-link" class="text-[12px]"
+                  /></a>
+                </p>
+              </div>
+            }
             <div>
               <button
                 class="btn btn-primary"
@@ -178,6 +216,9 @@ export class OrganizationsPage {
   protected readonly session = inject(SessionStore);
   protected readonly runner = inject(MutationRunner);
   private readonly shell = inject(ShellContext);
+  private readonly options = inject(AuthOptions);
+  /** The DPA its creator accepts for a new organization, when the installation sets one (#711). */
+  protected readonly dpa = computed(() => this.options.legal().dpa);
   protected readonly list = new Collection(() => this.api.organizations());
   /** What the account may still create (ADR 0037, section 7); null until read, or unread. */
   protected readonly allowance = signal<OrganizationAllowance | null>(null);
@@ -189,11 +230,27 @@ export class OrganizationsPage {
       validators: [required, slug],
     }),
     password: new FormControl('', { nonNullable: true, validators: [required] }),
+    dpa: new FormControl(false, { nonNullable: true }),
   });
 
   constructor() {
     recoverOnEdit(this.form, this.runner);
     void this.list.refresh();
+    void this.options.refresh();
+    // Required only when the installation sets a DPA; its answer may come after the page. A box
+    // ticked for one version accepts no other: when another one shows, it is ticked again.
+    let shown: string | null = null;
+    effect(() => {
+      const dpa = this.dpa();
+      const control = this.form.controls.dpa;
+      if ((dpa?.version ?? null) !== shown) {
+        shown = dpa?.version ?? null;
+        control.reset(false, { emitEvent: false });
+      }
+      control.setValidators(dpa ? [(box) => Validators.requiredTrue(box)] : []);
+      // Not an edit by the person: a refusal on screen stays.
+      control.updateValueAndValidity({ emitEvent: false });
+    });
     void this.loadAllowance();
   }
 
@@ -217,10 +274,24 @@ export class OrganizationsPage {
 
   protected async create(): Promise<void> {
     const value = this.form.getRawValue();
-    const body = { name: value.name.trim(), slug: value.slug.trim(), password: value.password };
+    const dpa = this.dpa();
+    const body = {
+      name: value.name.trim(),
+      slug: value.slug.trim(),
+      password: value.password,
+      ...(dpa ? { dpaVersion: dpa.version } : {}),
+    };
     const outcome = await this.runner.run(body, (key) => this.api.createOrganization(body, key));
-    this.form.controls.password.reset();
-    if (!outcome.ok) return;
+    // Not an edit: the refusal, if any, stays on screen until the person changes something.
+    this.form.controls.password.reset('', { emitEvent: false });
+    if (!outcome.ok) {
+      // A new DPA came while the form was open: show it, to be read and accepted again.
+      if (this.runner.problemCode() === 'legal_version_changed') {
+        this.form.controls.dpa.reset(false, { emitEvent: false });
+        void this.options.refresh();
+      }
+      return;
+    }
     // Creation rotates the session; keep only its public fields.
     this.session.accept(outcome.value.session);
     // The frame's organization menu names the new one (#679).

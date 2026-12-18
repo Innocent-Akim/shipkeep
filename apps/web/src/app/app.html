@@ -1,2 +1,9 @@
-<router-outlet />
+@if (accepting()) {
+  <sk-legal-acceptance />
+}
+<!-- The routed page stays while the terms are accepted, hidden and inert: what it held (a draft)
+     is still there afterwards. `contents` keeps it out of the layout. -->
+<div class="contents" [hidden]="accepting()" [attr.inert]="accepting() ? '' : null">
+  <router-outlet />
+</div>
 <sk-notice />

@@ -1,6 +1,7 @@
-import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
+import { computed, DestroyRef, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { FormControl, FormGroup, Validators, type ValidatorFn } from '@angular/forms';
 
+import { AuthOptions } from './auth-options';
 import { IdentityApi, IdentityRequestError } from './identity-api';
 import { MutationRunner } from './mutation-runner';
 import { SessionStore } from './session-store';
@@ -19,7 +20,7 @@ export function isAuthMode(value: unknown): value is AuthMode {
 }
 /** Sign-in happens in up to two screens: the password, then a second factor when it is on. */
 export type LoginStep = 'password' | 'totp' | 'recovery';
-export type AuthField = 'name' | 'email' | 'password' | 'code' | 'factor';
+export type AuthField = 'name' | 'email' | 'password' | 'code' | 'factor' | 'terms';
 
 export const passwordValidator: ValidatorFn = (control) => {
   const value: unknown = control.value;
@@ -44,6 +45,7 @@ const emailValidator: ValidatorFn = (control) => {
 const codeValidator = Validators.pattern(/^[A-Za-z0-9_-]{43}$/);
 const required: ValidatorFn = (control) => Validators.required(control);
 const field = () => new FormControl('', { nonNullable: true });
+const requiredTrue: ValidatorFn = (control) => Validators.requiredTrue(control);
 
 /** 0 to 4 bars for the strength meter, after the API's rule of 15 to 128 characters. */
 export function passwordScore(password: string): number {
@@ -87,6 +89,7 @@ export class AuthFormStore {
   private readonly api = inject(IdentityApi);
   private readonly session = inject(SessionStore);
   private readonly handoff = inject(AuthHandoff);
+  private readonly options = inject(AuthOptions);
   readonly submission = inject(MutationRunner);
   private readonly currentMode = signal<AuthMode>('login');
   private readonly currentStep = signal<LoginStep>('password');
@@ -105,6 +108,14 @@ export class AuthFormStore {
   );
   readonly hasCode = computed(() => ['verify-email', 'reset-password'].includes(this.mode()));
   readonly hasFactor = computed(() => this.mode() === 'login' && this.step() !== 'password');
+  /**
+   * The terms to accept at sign-up, when the installation sets them (ADR 0037, section 9), and the
+   * privacy policy to link beside them: information, never a box to tick.
+   */
+  readonly terms = computed(() => (this.mode() === 'register' ? this.options.legal().terms : null));
+  readonly privacy = computed(() =>
+    this.mode() === 'register' ? this.options.legal().privacy : null,
+  );
   /** The address the last code was sent to, when this browser asked for it. */
   readonly sentTo = computed(() => this.handoff.email());
   /**
@@ -124,6 +135,7 @@ export class AuthFormStore {
     password: field(),
     code: field(),
     factor: field(),
+    terms: new FormControl(false, { nonNullable: true }),
   });
   /** Mirrors of two inputs, for the strength meter and the six code boxes. */
   readonly password = signal('');
@@ -141,6 +153,19 @@ export class AuthFormStore {
       this.submission.reset();
     });
     this.configure('login');
+    // The installation's answer can come after the screen: the box appears, and is required, then.
+    // A box ticked for one version accepts no other: when another one shows, it is ticked again.
+    let shown: string | null = null;
+    effect(() => {
+      const version = this.terms()?.version ?? null;
+      untracked(() => {
+        if (version !== shown) {
+          shown = version;
+          this.form.controls.terms.reset(false, { emitEvent: false });
+        }
+        this.applyFields();
+      });
+    });
   }
 
   configure(mode: AuthMode): void {
@@ -186,6 +211,7 @@ export class AuthFormStore {
         this.step() === 'totp'
           ? 'Enter the six-digit code from your authenticator.'
           : 'Enter one complete 32-character recovery code.',
+      terms: 'Accept the terms of service to create an account.',
     };
     return messages[name];
   }
@@ -214,13 +240,16 @@ export class AuthFormStore {
     const { email, password, code: token, factor, name } = this.form.getRawValue();
     // The name is optional and only shown: an empty one is no name.
     const named = name.trim() ? { name: name.trim() } : {};
+    // The version the box named: the server refuses it if another one came meanwhile.
+    const terms = this.terms();
+    const accepted = terms ? { termsVersion: terms.version } : {};
     const proof =
       step === 'totp' ? { totp: factor } : step === 'recovery' ? { recovery: factor } : {};
     const body =
       mode === 'login'
         ? { email, password, ...proof }
         : mode === 'register'
-          ? { email, password, ...named }
+          ? { email, password, ...named, ...accepted }
           : mode === 'reset-password' || mode === 'verify-email'
             ? { token, password }
             : { email };
@@ -229,7 +258,7 @@ export class AuthFormStore {
         case 'login':
           return this.signIn({ email, password, ...proof }, key);
         case 'register':
-          return this.api.register({ email, password, ...named }, key);
+          return this.api.register({ email, password, ...named, ...accepted }, key);
         case 'verify-email':
           return this.api.verifyEmail({ token, password }, key);
         case 'request-verification':
@@ -241,6 +270,11 @@ export class AuthFormStore {
       }
     });
     if (!result.ok) {
+      // New terms came while the form was open: show them, to be read and accepted again.
+      if (this.submission.problemCode() === 'legal_version_changed') {
+        this.form.controls.terms.reset(false, { emitEvent: false });
+        void this.options.refresh();
+      }
       // The API answers a missing second factor like a wrong password, so as not to tell an
       // attacker which passwords are right. Offer the code screen; it explains both causes.
       if (mode === 'login' && step === 'password' && this.submission.status() === 401) {
@@ -316,6 +350,7 @@ export class AuthFormStore {
       required,
       Validators.pattern(this.step() === 'totp' ? /^\d{6}$/ : /^[a-f0-9]{32}$/),
     ]);
+    set('terms', this.terms() !== null, [requiredTrue]);
     this.form.updateValueAndValidity({ emitEvent: false });
   }
 }

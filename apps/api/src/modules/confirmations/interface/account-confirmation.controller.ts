@@ -3,6 +3,7 @@ import { ApiCookieAuth, ApiCreatedResponse, ApiHeader, ApiTags } from '@nestjs/s
 
 import { IdentityAttemptLimit } from '../../identity/interface/identity-rate.guard';
 import { AllowAccount } from '../../identity/interface/route-access';
+import { LegalAcceptanceExempt } from '../../legal/interface/legal-access';
 import { type IdentityRequest, resourceContext } from '../../identity/interface/session-http';
 import { ConfirmationCommands } from '../application/confirmation-commands';
 
@@ -22,6 +23,8 @@ export class AccountConfirmationController {
   @Post()
   @HttpCode(201)
   @AllowAccount()
+  // Its only action is `account.delete`: GDPR rights never wait for new terms (ADR 0037).
+  @LegalAcceptanceExempt()
   @IdentityAttemptLimit('api')
   @ApiHeader({ name: 'Origin', required: true })
   @ApiHeader({ name: 'X-Shipkeep-CSRF', required: true })

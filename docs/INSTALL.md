@@ -168,6 +168,29 @@ Its sessions and API tokens stop working at once. A second factor stays as it is
 
 To turn email on later, set `SMTP_HOST` and `SMTP_FROM` in `.env`, and `SMTP_USER` and `SMTP_PASSWORD` if the server asks for a login, then run `sudo docker compose -f compose.yml up -d`. The same accounts keep working, and people can then sign up and reset their password by email.
 
+## Terms, privacy policy and DPA
+
+Only for an installation that offers its service to other people, as Shipkeep Cloud does (ADR 0037). An installation for yourself or your team leaves these settings empty, and nothing is asked.
+
+Publish each text on your own site, one address per version, so that what someone accepted can always be read again. Then set its address and version in `.env`, both together:
+
+```sh
+SHIPKEEP_TERMS_URL=https://example.com/legal/terms/2026-12-18
+SHIPKEEP_TERMS_VERSION=2026-12-18
+SHIPKEEP_PRIVACY_URL=https://example.com/legal/privacy/2026-12-18
+SHIPKEEP_PRIVACY_VERSION=2026-12-18
+SHIPKEEP_DPA_URL=https://example.com/legal/dpa/1.0
+SHIPKEEP_DPA_VERSION=1.0
+```
+
+and run `sudo docker compose -f compose.yml up -d` (on [one machine](#one-machine-for-everything), `sudo docker compose -f compose.yml -f compose.single-machine.yml up -d`).
+
+- **Terms of service.** Sign-up requires accepting them. After a new version, every account accepts it before anything else, existing accounts and accounts created on the server included. Signing out stays possible.
+- **Privacy policy.** Linked at sign-up and on the acceptance screen. It is information: nobody is asked to accept it.
+- **Data processing agreement.** The owner who creates an organization accepts it for the organization. After a new version, the organization does nothing new until one of its owners accepts it: no deployment, from the interface, the API or a push; no new server, even with a join token issued before; no change of settings. What runs keeps running, and the organization can still be read, exported or deleted.
+
+A new version is a new address and a new version together. Each acceptance is recorded once per version and audited.
+
 ## Suspend an account or an organization
 
 The operator of an installation, whoever can run the control plane's commands on its machine, can suspend an account or an organization, for example after an abuse report (ADR 0037). No page of the web interface can. A suspension is reversible: it removes nothing, and never stops a container on anyone's server.

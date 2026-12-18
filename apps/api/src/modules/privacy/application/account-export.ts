@@ -12,7 +12,7 @@ const PAGE = 500;
 /**
  * An account's own data as one JSON document (ADR 0037, section 8): the account, its sessions
  * (times, addresses, browser), its API tokens (names, scopes, times, never a secret), its
- * memberships and its account events. Never a hash, a seed, a token or a key. Streamed in pieces,
+ * memberships, the versions of the terms it accepted, and its account events. Never a hash, a seed, a token or a key. Streamed in pieces,
  * each page read in a transaction of its own: none is held across the response. Call it only after
  * `AccountDeletion.authorizeExport` recorded the export.
  */
@@ -47,6 +47,11 @@ export class AccountExport {
         organizationSlug: membership.organizationSlug,
         role: membership.role,
         createdAt: membership.createdAt.toISOString(),
+      })),
+      legalAcceptances: (await this.store.legalAcceptances(userId)).map((acceptance) => ({
+        document: acceptance.document,
+        version: acceptance.version,
+        acceptedAt: acceptance.acceptedAt.toISOString(),
       })),
     };
     // The head without its closing brace: the arrays follow as members of the same object.

@@ -363,6 +363,12 @@ describe('account deletion against PostgreSQL', () => {
       `INSERT INTO account_limits (user_id, owned_organizations, updated_at) VALUES ($1, 5, now())`,
       [userId],
     );
+    // The terms it accepted, and a DPA it accepted for its organization (#711).
+    await admin.query(
+      `INSERT INTO legal_acceptances (id, user_id, organization_id, document, version, accepted_at)
+       VALUES ($1, $3, NULL, 'terms', '1', now()), ($2, $3, $4, 'dpa', '1', now())`,
+      [uuidv7(), uuidv7(), userId, fixture.organizationId],
+    );
     const deletion = fixture.app.get(AccountDeletion);
     const developer = context(actor);
     await deletion.request(
@@ -393,6 +399,7 @@ describe('account deletion against PostgreSQL', () => {
       'memberships',
       'confirmation_tokens',
       'account_limits',
+      'legal_acceptances',
     ]) {
       const column = table === 'users' ? 'id' : 'user_id';
       const left = await admin.query(`SELECT 1 FROM ${table} WHERE ${column} = $1`, [userId]);
@@ -573,6 +580,13 @@ describe('account deletion against PostgreSQL', () => {
       fixture.password,
       {},
     );
+    // The terms it accepted (#711), and a DPA accepted for its organization, which is not its own.
+    await admin.query(
+      `INSERT INTO legal_acceptances (id, user_id, organization_id, document, version, accepted_at)
+       VALUES ($1, $3, NULL, 'terms', '2026-12-18', '2026-12-18T10:00:00Z'),
+         ($2, $3, $4, 'dpa', '1.0', now())`,
+      [uuidv7(), uuidv7(), userId, fixture.organizationId],
+    );
     const exportAccount = (password: string) =>
       fixture.post('/api/v1/auth/account/export', actor, { password });
     await exportAccount('not the account password').expect(401);
@@ -600,6 +614,7 @@ describe('account deletion against PostgreSQL', () => {
       sessions: { ip: string; browser: unknown }[];
       apiTokens: { name: string; scopes: unknown }[];
       memberships: { organizationSlug: string; role: string }[];
+      legalAcceptances: { document: string; version: string; acceptedAt: string }[];
       events: { action: string }[];
       notIncluded: Record<string, string>;
     };
@@ -610,6 +625,9 @@ describe('account deletion against PostgreSQL', () => {
     expect(document.memberships).toEqual([
       expect.objectContaining({ organizationSlug: 'tenant', role: 'member' }),
     ]);
+    expect(document.legalAcceptances).toEqual([
+      { document: 'terms', version: '2026-12-18', acceptedAt: '2026-12-18T10:00:00.000Z' },
+    ]);
     expect(document.events.map((event) => event.action)).toEqual(
       expect.arrayContaining([
         'identity.logged_in',
@@ -619,6 +637,7 @@ describe('account deletion against PostgreSQL', () => {
     );
     expect(Object.keys(document.notIncluded).sort()).toEqual([
       'images',
+      'legalTexts',
       'logs',
       'metrics',
       'secrets',

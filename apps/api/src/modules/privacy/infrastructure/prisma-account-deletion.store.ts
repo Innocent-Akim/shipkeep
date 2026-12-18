@@ -5,6 +5,7 @@ import type {
   AccountDeletionStore,
   AccountExportStore,
   AccountProfile,
+  ExportedAcceptance,
   ExportedApiToken,
   ExportedEvent,
   ExportedMembership,
@@ -206,6 +207,17 @@ export class PrismaAccountDeletionStore implements AccountDeletionStore, Account
         createdAt: row.createdAt,
       }));
     });
+  }
+
+  legalAcceptances(userId: string): Promise<ExportedAcceptance[]> {
+    // The account's own: the terms. The DPAs it accepted belong to their organizations' exports.
+    return this.database.runAccountDiscovery(userId, () =>
+      this.database.client.legalAcceptance.findMany({
+        where: { userId, organizationId: null },
+        select: { document: true, version: true, acceptedAt: true },
+        orderBy: [{ acceptedAt: 'asc' }, { id: 'asc' }],
+      }),
+    );
   }
 
   events(userId: string, after: string | undefined, limit: number): Promise<ExportedEvent[]> {

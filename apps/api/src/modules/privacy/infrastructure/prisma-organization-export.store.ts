@@ -72,6 +72,22 @@ const READERS: Readonly<Record<ExportRecord, Reader>> = {
             updatedAt: iso(row.updatedAt),
           }),
         ),
+  // The versions of the DPA its owners accepted for it (ADR 0037, section 9), by whom and when.
+  dpa_acceptance: async (client, organizationId, after, limit) =>
+    (
+      await client.legalAcceptance.findMany({
+        where: { organizationId, document: 'dpa', ...after },
+        select: { id: true, version: true, userId: true, acceptedAt: true },
+        orderBy: { id: 'asc' },
+        take: limit,
+      })
+    ).map((row) => ({
+      id: row.id,
+      document: 'dpa',
+      version: row.version,
+      acceptedBy: row.userId,
+      acceptedAt: iso(row.acceptedAt),
+    })),
   member: async (client, organizationId, after, limit) =>
     (
       await client.membership.findMany({

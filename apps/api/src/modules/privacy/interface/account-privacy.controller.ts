@@ -14,6 +14,7 @@ import { AppConfig } from '../../../platform/config/app-config';
 import { IdentityAttemptLimit } from '../../identity/interface/identity-rate.guard';
 import { factorInput } from '../../identity/interface/mfa.dto';
 import { AllowAccount } from '../../identity/interface/route-access';
+import { LegalAcceptanceExempt } from '../../legal/interface/legal-access';
 import {
   clearSessionCookies,
   cookiePolicy,
@@ -50,6 +51,8 @@ export class AccountPrivacyController {
    */
   @Post('delete')
   @HttpCode(202)
+  // GDPR rights never wait for new terms (ADR 0037, section 9).
+  @LegalAcceptanceExempt()
   @IdentityAttemptLimit('mfa')
   @ApiAcceptedResponse({ type: DeletionScheduledDto })
   async deleteAccount(
@@ -74,6 +77,7 @@ export class AccountPrivacyController {
    */
   @Post('export')
   @HttpCode(200)
+  @LegalAcceptanceExempt()
   @IdentityAttemptLimit('mfa')
   @ApiProduces('application/json')
   @ApiOkResponse({ description: 'The export, as a JSON document.' })

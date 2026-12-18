@@ -24,6 +24,7 @@ import type { Response } from 'express';
 import { IdentityAttemptLimit } from '../../identity/interface/identity-rate.guard';
 import { factorInput } from '../../identity/interface/mfa.dto';
 import { AllowWhileSuspended, RequireTenant } from '../../identity/interface/route-access';
+import { DpaAcceptanceExempt } from '../../legal/interface/legal-access';
 import { type IdentityRequest, resourceContext } from '../../identity/interface/session-http';
 import { OrganizationPathDto } from '../../organizations/interface/resource.dto';
 import { ExportTooSoon } from '../application/account-deletion';
@@ -76,6 +77,8 @@ export class OrganizationPrivacyController {
   @RequireTenant('organization.delete', 'organization')
   // A suspended organization's owners may still export and delete it (ADR 0037, section 7).
   @AllowWhileSuspended()
+  // Leaving never waits for a new DPA (ADR 0037, section 9).
+  @DpaAcceptanceExempt()
   @IdentityAttemptLimit('mfa')
   @ApiHeader({ name: 'Origin', required: true })
   @ApiHeader({ name: 'X-Shipkeep-CSRF', required: true })
@@ -104,6 +107,7 @@ export class OrganizationPrivacyController {
   @RequireTenant('organization.delete', 'organization')
   // A suspended organization's owners may still export and delete it (ADR 0037, section 7).
   @AllowWhileSuspended()
+  @DpaAcceptanceExempt()
   @IdentityAttemptLimit('mfa')
   @ApiHeader({ name: 'Origin', required: true })
   @ApiHeader({ name: 'X-Shipkeep-CSRF', required: true })
@@ -143,6 +147,7 @@ export class OrganizationPrivacyController {
   @RequireTenant('organization.delete', 'organization')
   // A suspended organization's owners may still export and delete it (ADR 0037, section 7).
   @AllowWhileSuspended()
+  @DpaAcceptanceExempt()
   @IdentityAttemptLimit('mfa')
   @ApiHeader({ name: 'Origin', required: true })
   @ApiHeader({ name: 'X-Shipkeep-CSRF', required: true })

@@ -116,6 +116,22 @@ export type paths = {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/v1/auth/legal/accept": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        readonly post: operations["acceptTerms"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/v1/auth/login": {
         readonly parameters: {
             readonly query?: never;
@@ -578,6 +594,38 @@ export type paths = {
         readonly get?: never;
         readonly put?: never;
         readonly post: operations["cancelOrganizationDeletion"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/v1/organizations/{organizationId}/dpa": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get: operations["organizationDpa"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/v1/organizations/{organizationId}/dpa/accept": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        readonly post: operations["acceptOrganizationDpa"];
         readonly delete?: never;
         readonly options?: never;
         readonly head?: never;
@@ -1676,6 +1724,17 @@ export type paths = {
 export type webhooks = Record<string, never>;
 export type components = {
     schemas: {
+        readonly AcceptDpaDto: {
+            readonly version: string;
+        };
+        readonly AcceptTermsDto: {
+            /**
+             * @description What an account accepts for itself.
+             * @enum {string}
+             */
+            readonly document: "terms";
+            readonly version: string;
+        };
         readonly AccountSessionDto: {
             /** @description Browser read from the session's User-Agent, among known names; null otherwise. */
             readonly browser: string | null;
@@ -1957,6 +2016,8 @@ export type components = {
         readonly AuthOptionsDto: {
             /** @description Whether this installation sends email. Without it nobody signs up or asks for a reset link: its administrator creates accounts and resets passwords on the server (ADR 0020). */
             readonly email: boolean;
+            /** @description The legal documents this installation asks for, to link at sign-up (ADR 0037, section 9). */
+            readonly legal: components["schemas"]["LegalDocumentsDto"];
         };
         readonly BindingDto: {
             /** Format: date-time */
@@ -2113,6 +2174,8 @@ export type components = {
             readonly repositoryId: number;
         };
         readonly CreateOrganizationDto: {
+            /** @description The version of the data processing agreement the creator accepts for the organization. Required when the installation sets one (`GET /auth/options`): any other version, or none, answers 409 legal_version_changed. */
+            readonly dpaVersion?: string;
             /** @description Trimmed to a display name of 1–80 Unicode code points. */
             readonly name: string;
             /** Format: password */
@@ -2120,6 +2183,18 @@ export type components = {
             readonly recovery?: string;
             readonly slug: string;
             readonly totp?: string;
+        };
+        readonly CurrentSessionDto: {
+            /** @description The name the account shows instead of its address; null when it has none. */
+            readonly displayName: string | null;
+            /** Format: email */
+            readonly email: string;
+            /** Format: date-time */
+            readonly expiresAt: string;
+            /** @description Documents the account must accept (POST /auth/legal/accept) before any other request answers; empty when none. */
+            readonly pendingDocuments: readonly components["schemas"]["LegalDocumentDto"][];
+            /** Format: uuid */
+            readonly userId: string;
         };
         readonly DeleteApplicationDto: {
             /** @description Confirmation token for `application.delete` on this application (SPEC 3.6). */
@@ -2364,6 +2439,24 @@ export type components = {
             readonly id: string;
             /** @description Single-use enrollment secret, shown once. Give it to the agent through its join token file, never on a command line. */
             readonly token: string;
+        };
+        readonly LegalDocumentDto: {
+            /** @enum {string} */
+            readonly document: "terms" | "privacy" | "dpa";
+            /**
+             * Format: uri
+             * @description The text of this version, on the operator's site.
+             */
+            readonly url: string;
+            readonly version: string;
+        };
+        readonly LegalDocumentsDto: {
+            /** @description The data processing agreement: an owner accepts it for an organization, at its creation and when it changes. */
+            readonly dpa: components["schemas"]["LegalDocumentDto"] | null;
+            /** @description The privacy policy: information, shown and linked, never accepted. */
+            readonly privacy: components["schemas"]["LegalDocumentDto"] | null;
+            /** @description The terms of service: every account accepts them, at sign-up and when they change. */
+            readonly terms: components["schemas"]["LegalDocumentDto"] | null;
         };
         readonly LogCursorDto: {
             /**
@@ -2666,6 +2759,14 @@ export type components = {
              */
             readonly requestedAt: string | null;
         };
+        readonly OrganizationDpaDto: {
+            /** @description Whether an owner accepted the current version for the organization. Until then it refuses new work (409 dpa_acceptance_required). True when no DPA is asked. */
+            readonly accepted: boolean;
+            /** @description Whether this account may accept it: owners only. */
+            readonly canAccept: boolean;
+            /** @description The current DPA; null when this installation asks for none. */
+            readonly dpa: components["schemas"]["LegalDocumentDto"] | null;
+        };
         readonly OrganizationDto: {
             /** Format: date-time */
             readonly createdAt: string;
@@ -2838,6 +2939,8 @@ export type components = {
             readonly name?: string;
             /** Format: password */
             readonly password: string;
+            /** @description The version of the terms of service the person accepted. Required when the installation sets terms (`GET /auth/options`): any other version, or none, answers 409 legal_version_changed. */
+            readonly termsVersion?: string;
         };
         readonly RegistryCredentialsDto: {
             /** Format: date-time */
@@ -3339,6 +3442,38 @@ export interface operations {
             };
         };
     };
+    readonly acceptTerms: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                readonly Origin: string;
+                readonly "X-Shipkeep-CSRF": string;
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["AcceptTermsDto"];
+            };
+        };
+        readonly responses: {
+            /** @description Accepted, or already accepted: each version is recorded once. */
+            readonly 204: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description legal_version_changed: not the current version, or the installation sets no terms. */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     readonly login: {
         readonly parameters: {
             readonly query?: never;
@@ -3595,6 +3730,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description legal_version_changed: the installation sets terms, and `termsVersion` is not their current version. */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     readonly resetPassword: {
@@ -3667,7 +3809,7 @@ export interface operations {
                     readonly [name: string]: unknown;
                 };
                 content: {
-                    readonly "application/json": components["schemas"]["SessionDto"];
+                    readonly "application/json": components["schemas"]["CurrentSessionDto"];
                 };
             };
         };
@@ -4133,6 +4275,61 @@ export interface operations {
         };
         readonly responses: {
             readonly 204: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    readonly organizationDpa: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly organizationId: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["OrganizationDpaDto"];
+                };
+            };
+        };
+    };
+    readonly acceptOrganizationDpa: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                readonly Origin: string;
+                readonly "X-Shipkeep-CSRF": string;
+            };
+            readonly path: {
+                readonly organizationId: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["AcceptDpaDto"];
+            };
+        };
+        readonly responses: {
+            /** @description Accepted for the organization, or already accepted: once per version. */
+            readonly 204: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description legal_version_changed: not the current version, or no DPA is set. */
+            readonly 409: {
                 headers: {
                     readonly [name: string]: unknown;
                 };

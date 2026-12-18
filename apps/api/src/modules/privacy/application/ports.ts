@@ -90,6 +90,13 @@ export interface ExportedMembership {
   readonly createdAt: Date;
 }
 
+/** A version of the terms the account accepted (ADR 0037, section 9). */
+export interface ExportedAcceptance {
+  readonly document: string;
+  readonly version: string;
+  readonly acceptedAt: Date;
+}
+
 export interface ExportedEvent {
   readonly id: string;
   readonly organizationId: string | null;
@@ -111,6 +118,8 @@ export interface AccountExportStore {
   sessions(userId: string, after: string | undefined, limit: number): Promise<ExportedSession[]>;
   apiTokens(userId: string, after: string | undefined, limit: number): Promise<ExportedApiToken[]>;
   memberships(userId: string): Promise<ExportedMembership[]>;
+  /** The versions of the terms it accepted, oldest first. */
+  legalAcceptances(userId: string): Promise<ExportedAcceptance[]>;
   /** The account's own events (no organization), after `after`, in id order. */
   events(userId: string, after: string | undefined, limit: number): Promise<ExportedEvent[]>;
 }
@@ -181,6 +190,7 @@ export const EXPORT_RECORDS = [
   'organization',
   'quota',
   'usage',
+  'dpa_acceptance',
   'member',
   'project',
   'environment',

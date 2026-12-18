@@ -36,6 +36,9 @@ export const EXPORT_EXCLUSIONS = {
     'Built images stay on the servers that run them and can be built again from their commits.',
   logs: 'Application logs are read through their routes while they are kept (30 days).',
   metrics: 'Metrics are read through their routes while they are kept (30 days).',
+  legalTexts:
+    'The texts of the terms and of the DPA are not copied: the export names each version ' +
+    'accepted, and each version stays published at its own address.',
 } as const;
 
 /** What one purge did, as the purge function answers. */

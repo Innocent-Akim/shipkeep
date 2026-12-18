@@ -40,6 +40,7 @@ export const TENANT_TABLES = [
   'container_addresses',
   'external_operations',
   'private_networks',
+  'legal_acceptances',
   'organization_quotas',
   'organization_usage',
 ] as const;

@@ -338,6 +338,12 @@ describe('organization deletion against PostgreSQL', () => {
        VALUES ($1, 42, now()) ON CONFLICT (organization_id) DO NOTHING`,
       [organizationId],
     );
+    // The DPA an owner accepted for it (#711) goes with it; that owner's own terms stay.
+    await admin.query(
+      `INSERT INTO legal_acceptances (id, user_id, organization_id, document, version, accepted_at)
+       VALUES ($1, $3, $4, 'dpa', '1', now()), ($2, $3, NULL, 'terms', '1', now())`,
+      [uuidv7(), uuidv7(), fixture.actors.owner.id, organizationId],
+    );
     eraser.metricsFailures = 1;
     eraser.logsRunning = 1;
     const tags = registry.deleted.length;
@@ -412,6 +418,14 @@ describe('organization deletion against PostgreSQL', () => {
     // Its accounts stay; the proof of the purge names it, with no other data.
     expect(
       (await admin.query('SELECT 1 FROM users WHERE id = $1', [fixture.actors.member.id])).rowCount,
+    ).toBe(1);
+    expect(
+      (
+        await admin.query(
+          "SELECT 1 FROM legal_acceptances WHERE user_id = $1 AND document = 'terms'",
+          [fixture.actors.owner.id],
+        )
+      ).rowCount,
     ).toBe(1);
     const purged = await auditLog().findMany({ where: { action: 'organization.purged' } });
     expect(
