@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { ConflictError, type DomainError } from '@shipkeep/domain';
 import { v7 as uuidv7 } from 'uuid';
 
 import { DomainEventBus } from '../../../platform/events/domain-event-bus';
@@ -9,6 +10,8 @@ import {
   type ExternalOperation,
   KEPT_AFTER_END_MS,
   type OperationKind,
+  type OperationReplay,
+  operationReplay,
   overdue,
 } from '../domain/external-operation';
 
@@ -17,7 +20,9 @@ import {
   type ExternalOperationStore,
   OPERATION_RECOVERY,
   type ClaimFence,
+  OperationAbandoned,
   type OperationHandler,
+  OperationInProgress,
   type OperationRecovery,
 } from './ports';
 
@@ -65,18 +70,54 @@ export class ExternalOperations {
       readonly intent: unknown;
     },
     now = new Date(),
+    replay?: OperationReplay,
   ): Promise<string> {
     const handler = this.handler(input.kind);
     const intent = handler.intent(input.intent);
     if (intent === undefined) throw new Error('invalid operation intent');
     const id = uuidv7();
     await this.store.tenant(input.organizationId, async () => {
-      await this.store.insert({ ...input, id, intent, now });
+      await this.store.insert({
+        ...input,
+        id,
+        // The key it was recorded with, beside what its handler reads.
+        intent: replay ? { ...(intent as object), replay } : intent,
+        now,
+      });
       await this.recovery.schedule(input.organizationId, id);
       await this.recovery.watch(input.organizationId);
       await this.store.prune(input.organizationId, new Date(now.getTime() - KEPT_AFTER_END_MS));
     });
     return id;
+  }
+
+  /**
+   * `begin`, for a request with an `Idempotency-Key` (#600): under a lock on the key until its
+   * tenant transaction ends, the operation an earlier request with the key recorded, or else a new
+   * one, recorded with the key. A key whose operation ended abandoned or unverified is free again.
+   * The same key with another request is refused.
+   */
+  async beginOnce(
+    input: Parameters<ExternalOperations['begin']>[0],
+    replay: OperationReplay,
+    now = new Date(),
+  ): Promise<{ readonly id: string; readonly earlier: boolean }> {
+    const key = checkedReplay(replay);
+    return this.store.tenant(input.organizationId, async () => {
+      await this.store.lockKey(key.key);
+      const earlier = sameRequest(await this.store.keyed(input.organizationId, key.key), key);
+      if (earlier) return { id: earlier, earlier: true };
+      return { id: await this.begin(input, now, key), earlier: false };
+    });
+  }
+
+  /** The operation an earlier request with this key recorded, read without its lock. */
+  async keyed(organizationId: string, replay: OperationReplay): Promise<string | undefined> {
+    const key = checkedReplay(replay);
+    return sameRequest(
+      await this.store.tenant(organizationId, () => this.store.keyed(organizationId, key.key)),
+      key,
+    );
   }
 
   /**
@@ -87,7 +128,9 @@ export class ExternalOperations {
    * attempt that began it may pass its own handler, the one registered for its kind otherwise.
    * The clock is read at each step, the claim's included: an attempt may come long after the run
    * that calls it began. A recovery job passes its pg-boss signal as `cancel`: once it aborts, the
-   * attempt starts nothing more outside and stops as at its fence.
+   * attempt starts nothing more outside and stops as at its fence. A handler that finds its change
+   * known not to have happened abandons it (`OperationAbandoned`): the operation ends abandoned,
+   * audited, and this throws the handler's refusal.
    */
   async run(
     organizationId: string,
@@ -109,56 +152,21 @@ export class ExternalOperations {
       const mine = await this.store.tenant(organizationId, () =>
         this.store.claim(organizationId, id, taken, claim),
       );
-      if (mine) {
-        // The handler starts nothing outside past this deadline, so that by the time another
-        // attempt may take over, this one's client has given up on every change it sent. A
-        // registry may still carry out late a request it received: that limit no client can fence
-        // is documented in ADR 0036 and pinned by the residual-risk tests of image retention. The
-        // signal aborts at the deadline too, by the clock's time, the wall clock outside tests,
-        // timed from now that the claim is held; and when the job is cancelled, if it is first.
-        const deadline = claim.getTime() - CLAIM_MARGIN_MS;
-        const stop = new AbortController();
-        const left = deadline - clock().getTime();
-        const timer =
-          left > 0
-            ? setTimeout(() => {
-                stop.abort();
-              }, left)
-            : undefined;
-        if (left <= 0) stop.abort();
-        const signal = cancel ? AbortSignal.any([stop.signal, cancel]) : stop.signal;
-        const fence: ClaimFence = {
-          inTime: () => !signal.aborted && clock().getTime() < deadline,
-          signal,
-        };
-        let result: unknown;
-        let made = true;
+      if (mine)
         try {
-          result = await handler.apply(operation, fence);
+          await this.attempt(organizationId, id, handler, clock, claim, cancel);
         } catch (error: unknown) {
-          const now = clock();
-          // Stopped at its fence, by its deadline or its job's end: another attempt goes on from
-          // there, whatever the operation's age. Only an outcome that stays unknowable past seven
-          // days ends it unverified.
-          if (!fence.inTime() || !overdue(operation, now)) throw error;
-          // Only a pending operation ends unverified: one that another attempt recorded meanwhile
-          // completes below with that attempt's result.
-          await this.endUnverified(operation, handler, now, claim);
-          made = false;
-        } finally {
-          clearTimeout(timer);
+          // Whatever failed once the claim was taken, a kind that allows it lets the next attempt
+          // take over at once. Only while the row is pending and the claim still this attempt's:
+          // a recorded operation, or one another attempt holds, stays as it is.
+          if (handler.releaseOnFailure) await this.release(organizationId, id, claim);
+          throw error;
         }
-        // An attempt that took over past the claim records its own result: this one is dropped.
-        if (made)
-          await this.store.tenant(organizationId, () =>
-            this.store.applied(organizationId, id, result, clock(), claim),
-          );
-      }
       operation = await this.read(organizationId, id);
       if (ENDED.has(operation.state)) return operation;
     }
     // Still pending: another attempt holds it, and recovery looks again later.
-    if (operation.state !== 'applied') throw new Error('external operation in progress');
+    if (operation.state !== 'applied') throw new OperationInProgress();
     const result = handler.result(operation.result);
     if (result === undefined) throw new Error('invalid operation result');
     // The audit and the end in one transaction: an audit store that fails leaves it applied.
@@ -168,6 +176,73 @@ export class ExternalOperations {
       await this.events.publish(handler.completed(operation, result, now));
     });
     return this.read(organizationId, id);
+  }
+
+  /**
+   * One attempt under the claim `claim`: applies the operation and records what it did, or ends
+   * it abandoned or unverified. Returns without recording anything when another attempt took the
+   * operation over meanwhile: the caller then follows what is stored.
+   */
+  private async attempt(
+    organizationId: string,
+    id: string,
+    handler: OperationHandler,
+    clock: () => Date,
+    claim: Date,
+    cancel?: AbortSignal,
+  ): Promise<void> {
+    // As claimed: its attempts count this one, so the handler can tell a first attempt, before
+    // which nothing was sent outside.
+    const operation = await this.read(organizationId, id);
+    // The handler starts nothing outside past this deadline, so that by the time another attempt
+    // may take over, this one's client has given up on every change it sent. A registry may still
+    // carry out late a request it received: that limit no client can fence is documented in ADR
+    // 0036 and pinned by the residual-risk tests of image retention. The signal aborts at the
+    // deadline too, by the clock's time, the wall clock outside tests, timed from now that the
+    // claim is held; and when the job is cancelled, if it is first.
+    const deadline = claim.getTime() - CLAIM_MARGIN_MS;
+    const stop = new AbortController();
+    const left = deadline - clock().getTime();
+    const timer =
+      left > 0
+        ? setTimeout(() => {
+            stop.abort();
+          }, left)
+        : undefined;
+    if (left <= 0) stop.abort();
+    const signal = cancel ? AbortSignal.any([stop.signal, cancel]) : stop.signal;
+    const fence: ClaimFence = {
+      inTime: () => !signal.aborted && clock().getTime() < deadline,
+      signal,
+    };
+    let result: unknown;
+    try {
+      result = await handler.apply(operation, fence);
+    } catch (error: unknown) {
+      const now = clock();
+      // Known not to have happened: ended so, audited once, and the refusal is the answer. Unless
+      // another attempt took it over meanwhile: its refusal is then stale, and what is stored is
+      // followed instead (CodeRabbit on #703).
+      if (error instanceof OperationAbandoned && handler.abandoned) {
+        if (await this.endAbandoned(operation, handler, error.refusal, now, claim))
+          throw error.refusal;
+        return;
+      }
+      // Stopped at its fence, by its deadline or its job's end: another attempt goes on from
+      // there, whatever the operation's age. Only an outcome that stays unknowable past seven days
+      // ends it unverified.
+      if (!fence.inTime() || !overdue(operation, now)) throw error;
+      // Only a pending operation ends unverified: one that another attempt recorded meanwhile
+      // completes with that attempt's result.
+      await this.endUnverified(operation, handler, now, claim);
+      return;
+    } finally {
+      clearTimeout(timer);
+    }
+    // An attempt that took over past the claim records its own result: this one is dropped.
+    await this.store.tenant(organizationId, () =>
+      this.store.applied(organizationId, id, result, clock(), claim),
+    );
   }
 
   /**
@@ -222,6 +297,34 @@ export class ExternalOperations {
     });
   }
 
+  /**
+   * Only while the attempt that abandons it still holds its claim: another may have taken over.
+   * Whether it ended it.
+   */
+  private async endAbandoned(
+    operation: ExternalOperation,
+    handler: OperationHandler,
+    refusal: DomainError,
+    now: Date,
+    claim: Date,
+  ): Promise<boolean> {
+    const { organizationId, id } = operation;
+    return this.store.tenant(organizationId, async () => {
+      if (!(await this.store.end(organizationId, id, 'abandoned', now, claim))) return false;
+      await this.events.publish(handler.abandoned?.(operation, refusal, now) ?? []);
+      return true;
+    });
+  }
+
+  /** The failed attempt lets go of its claim; if that fails too, the claim lapses in its time. */
+  private async release(organizationId: string, id: string, claim: Date): Promise<void> {
+    try {
+      await this.store.tenant(organizationId, () => this.store.release(organizationId, id, claim));
+    } catch {
+      // The attempt's own error is the one to report.
+    }
+  }
+
   private async read(organizationId: string, id: string): Promise<ExternalOperation> {
     const operation = await this.store.tenant(organizationId, () =>
       this.store.find(organizationId, id),
@@ -238,4 +341,24 @@ export class ExternalOperations {
     if (!handler) throw new Error(`no handler for ${kind}`);
     return handler;
   }
+}
+
+function checkedReplay(replay: OperationReplay): OperationReplay {
+  const checked = operationReplay(replay);
+  if (!checked) throw new Error('invalid idempotency key');
+  return checked;
+}
+
+/** The operation's id when its request was this one; another request's is refused. */
+function sameRequest(
+  found: { readonly id: string; readonly request: string } | undefined,
+  replay: OperationReplay,
+): string | undefined {
+  if (!found) return undefined;
+  if (found.request !== replay.request)
+    throw new ConflictError(
+      'idempotency_key_reused',
+      'The idempotency key belongs to a different request.',
+    );
+  return found.id;
 }
