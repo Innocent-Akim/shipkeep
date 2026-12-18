@@ -97,6 +97,7 @@ The nightly backup and its bucket are in [Back up and restore](INSTALL.md#back-u
 - **Its lifecycle** keeps no archive more than 30 days after it was made, copies kept by versioning included: deleted data must leave the archives within 30 days (ADR 0037, section 3).
 - **Its access key** reaches the prefix only. A second key, which can only list and read, serves the drill.
 - **The identity** is kept in two offline copies, away from the host and from each other. Losing both loses every backup.
+- **Each nightly run is recorded** by the control plane (`backup.sh create --s3 --record`, [Nightly backups](INSTALL.md#nightly-backups)): a purge waits for a backup that began after its request, and a success marks its own run only. The heartbeat comes only when the backup and its record both worked.
 
 **The drills:**
 
@@ -139,5 +140,6 @@ Check a message from sign-up in a mailbox at two large providers before the open
 ## Procedures
 
 - **Upgrades**: released versions only, as [Upgrade](INSTALL.md#upgrade) says, with a backup first and a notice on the status page. Run the archive drill afterwards.
+- **A request about personal data**: export the account or the organization, or delete it, with the commands of [Delete, export and limit](INSTALL.md#delete-export-and-limit). Add `--now` to a deletion when the request asks for it: the purge then runs after the next nightly backup.
 - **An incident**: post on the status page what is affected, that running applications keep running, and when the next update comes; post again when it is resolved, with the cause.
 - **A disaster**: restore the newest archive onto a new machine ([Back up and restore](INSTALL.md#back-up-and-restore)), point the domain at it, and tell users that changes made since that archive are lost (up to a day of them), that images are built again at the next deployment, and that the history of logs and metrics starts over.

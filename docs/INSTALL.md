@@ -216,6 +216,25 @@ run usage report --top 20            # the heaviest organizations first: servers
 run audit system --since 2026-12-01  # the events of no organization, as JSON Lines
 ```
 
+## Delete, export and limit
+
+The operator also answers the requests the owners can make from the interface, such as a person who asks for their data or for their account to be deleted, and sets limits (ADR 0037). Use the `run` function above, and for an export `exported`, which gives the container no terminal (`-T`): the command refuses to write an export to one. Each change is audited with the actor `operator`.
+
+```sh
+exported() { sudo docker compose -f compose.yml run --rm --no-deps -T control-plane node main.js "$@"; }
+exported account export --email person@example.com >~/person.json
+exported organization export --id <organization id> >~/organization.jsonl
+run account delete --email person@example.com --confirm person@example.com
+run organization delete --id <organization id> --confirm <its slug>
+run account limit --email person@example.com --organizations 5
+run organization quota --id <organization id> --registry 10GiB
+```
+
+- **An export** is the same JSON (an account) or JSON Lines (an organization) that its owners download, without a secret value, token or key. It is written to standard output only when that is a file or a pipe, never a terminal: send the file to the person who asked. Each is audited, and has no hourly limit.
+- **A deletion** takes the account's address again, or the organization's slug, with `--confirm`. At once, the account's sessions, API tokens and links end, or the organization's queued deployments are cancelled and only its owners can still read it. Deleting an organization also removes its servers: their certificates are revoked, and their applications keep running where they are. An account that alone owns an organization is refused: delete that organization first, or have the account hand it over.
+- **The purge** is due 7 days later; until then the account, by signing in, or the owners can cancel it. Add `--now` for a request that asks for it: the purge is then due at once. Either way it also waits until a backup that began after the request has succeeded ([Nightly backups](#nightly-backups)). That backup still holds the data, and its deletion request with it: restoring it brings the request back, and the purge runs again. Archives older than the request keep the data until the bucket's lifecycle removes them, 30 days at most with the rule [The bucket](#the-bucket) shows. An installation that never recorded a backup has none to wait for. Due purges run every hour.
+- **A limit** replaces the installation's for one account or organization; `default` gives the installation's back. `--organizations` is the number of organizations the account may own. `organization quota` sets one quota at a time: `--servers`, `--deployments` (an hour) and `--api_requests` (a minute) are counts, `--registry` and `--logs` (a day) are bytes, or a size with `KiB`, `MiB`, `GiB` or `TiB`. A limit lowered below what is used removes nothing: new work waits until the use is under it.
+
 ## Add a server
 
 Each server needs a fresh Ubuntu 24.04 (amd64 or arm64) with `curl` and `sudo`, free ports 80 and 443 (and 7480 on loopback), UDP port 51820 free for the private network between servers (ADR 0033), and outbound access to the control plane on ports 443 and 7443, and to `github.com` while it installs (the builder's BuildKit, below). The control plane never connects to it. An existing Docker must be Docker Engine 29 or later. If `/etc/docker/daemon.json` exists, it must not set a proxy (`proxies`, `http-proxy`, `https-proxy`, `no-proxy`): the installer refuses it. It must also be readable by everyone, in a directory everyone can search, and set `bridge-accept-fwmark` to nothing else than `0x1000000/0x1000000`; Docker must write its firewall rules (not `"iptables": false`) (below).
@@ -279,7 +298,9 @@ The archive is encrypted before it leaves this server, and the container that up
 
 ### Nightly backups
 
-An installation given an S3 destination by the installer has `shipkeep-backup.timer`. Every night, between 02:00 and 02:30 UTC, or at boot when the machine was off then, it runs `backup.sh create --s3`. Once a backup worked, and only then, it calls `SHIPKEEP_HEARTBEAT_BACKUP_URL` when `.env` sets it, so that a monitor notices the nights without one. It needs the backup key: run `keygen` once, as above. `systemctl list-timers shipkeep-backup.timer` shows the next run, `journalctl -u shipkeep-backup` how the last ones went, and `systemctl start shipkeep-backup.service` runs one now.
+An installation given an S3 destination by the installer has `shipkeep-backup.timer`. Every night, between 02:00 and 02:30 UTC, or at boot when the machine was off then, it runs `backup.sh create --s3 --record`. Once a backup worked, and only then, it calls `SHIPKEEP_HEARTBEAT_BACKUP_URL` when `.env` sets it, so that a monitor notices the nights without one. It needs the backup key: run `keygen` once, as above. `systemctl list-timers shipkeep-backup.timer` shows the next run, `journalctl -u shipkeep-backup` how the last ones went, and `systemctl start shipkeep-backup.service` runs one now.
+
+With `--record`, the backup tells the control plane about itself, in that one command: `node main.js backup started` before the dump, in a container of the control plane, which answers the run's id, then `node main.js backup succeeded --run <id>` once the archive is stored. Each is audited. A success marks its own run only, so two backups at once, the timer's and one run by hand, never vouch for each other. A purge waits for a backup recorded this way that began after its request ([Delete, export and limit](#delete-export-and-limit)): that archive holds the data and the request together, so restoring it purges again. Older archives keep the data until retention removes them. A start that cannot be recorded does not stop the backup: the archive is stored, but no success is recorded for it, and the command fails at the end, without the heartbeat.
 
 To add it to an installation, set the `SHIPKEEP_BACKUP_S3_*` settings in `.env`, check them with `./backup.sh check`, and copy `watch.sh` of the release bundle next to `backup.sh` if it is not there (`install -m 0755`): it sends the heartbeat. Then, as root, with `dir` set to the installation directory:
 
@@ -293,7 +314,7 @@ After=docker.service
 [Service]
 Type=oneshot
 WorkingDirectory=$dir
-ExecStart=$dir/backup.sh create --s3
+ExecStart=$dir/backup.sh create --s3 --record
 ExecStartPost=$dir/watch.sh heartbeat backup
 EOF
 cat >/etc/systemd/system/shipkeep-backup.timer <<'EOF'
@@ -310,10 +331,10 @@ systemctl daemon-reload
 systemctl enable --now shipkeep-backup.timer
 ```
 
-systemd runs `ExecStartPost` only once `ExecStart` succeeded. On a machine without systemd, a line in root's crontab (`sudo crontab -e`) does the same:
+systemd runs `ExecStartPost` only once `ExecStart` succeeded. A unit written before `--record` existed backs up without telling the control plane: write it again as above, then run `systemctl daemon-reload`. On a machine without systemd, a line in root's crontab (`sudo crontab -e`) does the same:
 
 ```text
-0 2 * * * cd /opt/shipkeep && ./backup.sh create --s3 && ./watch.sh heartbeat backup
+0 2 * * * cd /opt/shipkeep && ./backup.sh create --s3 --record && ./watch.sh heartbeat backup
 ```
 
 ### The bucket
@@ -427,6 +448,8 @@ docker compose exec postgres psql -U shipkeep_admin -d shipkeep -c "SELECT pid, 
 ```
 
 `SELECT pg_terminate_backend(pid)` with the same condition ends them. The running control plane's own sessions are named `shipkeep-control-plane-` followed by 12 hexadecimal characters, new at each start, and began after the upgrade. Only one control plane runs per installation; if you started another process with the same role yourself, make sure it is not among them first. The control plane also writes, every minute, `shipkeep_postgres_idle_sessions` and `shipkeep_postgres_oldest_idle_seconds` (label `role`) to VictoriaMetrics, so an alert can catch slots leaking at any other time.
+
+**Nightly backups.** If `/etc/systemd/system/shipkeep-backup.service` does not run `backup.sh create --s3 --record`, write it again as [Nightly backups](#nightly-backups) shows, after `docker compose up -d`: until then the control plane learns of no backup, and a purge waits for none.
 
 **From `v0.1.0-alpha.7` or earlier**, also add the timer of the registry's nightly garbage collection (ADR 0030), which only the installer writes. Run this once as root, after `docker compose up -d`, with `dir` set to the installation directory:
 

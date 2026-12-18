@@ -33,10 +33,17 @@ export interface AccountDeletionStore {
     userId: string,
   ): Promise<{ readonly otherOwner: boolean; readonly deleting: boolean }>;
   /**
-   * The account becomes `deleting` until `purgeAt`. Its security version advances, and every
-   * session, API token and pending link ends. No scope.
+   * The time of a deletion request, read by the database once it holds the lock that orders the
+   * request with a backup's start (ADR 0037, section 8): shared, until the transaction ends. Call
+   * it in the transaction that marks the account `deleting`, just before, and date the request
+   * with it: a backup that began after it holds the request.
    */
-  markDeleting(userId: string, purgeAt: Date, now: Date): Promise<void>;
+  requestTime(): Promise<Date>;
+  /**
+   * The account becomes `deleting` until `purgeAt`, asked at `requestedAt` (`requestTime`). Its
+   * security version advances, and every session, API token and pending link ends. No scope.
+   */
+  markDeleting(userId: string, purgeAt: Date, requestedAt: Date): Promise<void>;
   /**
    * Takes the account's export slot: true and recorded when its last export is older than
    * `since`, or none; false otherwise. No scope.
@@ -168,18 +175,30 @@ export interface OrganizationDeletionStore {
   enrolledServers(organizationId: string): Promise<number>;
   /** Cancels its queued deployments, which have not started, and answers them. */
   cancelQueuedDeployments(organizationId: string, now: Date): Promise<CancelledDeployment[]>;
-  markDeleting(organizationId: string, purgeAt: Date, now: Date): Promise<void>;
+  /** In its scope: the time of the deletion request, under the backup gate's lock (`requestTime`). */
+  requestTime(): Promise<Date>;
+  /** In its scope: `deleting` until `purgeAt`, asked at `requestedAt` (`requestTime`). */
+  markDeleting(organizationId: string, purgeAt: Date, requestedAt: Date): Promise<void>;
   cancelDeletion(organizationId: string, now: Date): Promise<void>;
 }
 
 export const BACKUP_RECORD_STORE = Symbol('BackupRecordStore');
+/** One run of a backup: its id, which its success names, and when it began. */
+export interface BackupRun {
+  readonly id: string;
+  readonly startedAt: Date;
+}
+
 /** The runs of the installation's backups, through the database's functions (ADR 0037). */
 export interface BackupRecordStore {
   transaction<T>(work: () => Promise<T>): Promise<T>;
-  /** Records a run that begins now; answers its start. */
-  started(): Promise<Date>;
-  /** Marks the oldest run of the last day not marked yet; its start, or null when none. */
-  succeeded(): Promise<Date | null>;
+  /** Records a run that begins now; answers its id and its start. */
+  started(): Promise<BackupRun>;
+  /**
+   * Marks that run, and only it, succeeded: its start, or null, marking nothing, when it is
+   * unknown, marked already, or began more than a day ago.
+   */
+  succeeded(runId: string): Promise<Date | null>;
 }
 
 /**
