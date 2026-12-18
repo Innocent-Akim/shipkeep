@@ -2,6 +2,8 @@ import { DOCUMENT } from '@angular/common';
 import { inject, Injectable, InjectionToken } from '@angular/core';
 import { type components, createShipkeepClient } from '@shipkeep/api-client';
 
+import { SHOWN_ACCOUNT_HEADER, ShownAccount } from './shown-account';
+
 export type IdentitySchema<T extends keyof components['schemas']> = components['schemas'][T];
 export type SessionProfile = IdentitySchema<'SessionDto'>;
 export const IDENTITY_FETCH = new InjectionToken<(input: Request) => Promise<Response>>(
@@ -80,12 +82,36 @@ export function newMutationKey(): string {
   return crypto.randomUUID();
 }
 
-/** Cookie credentials never leave this origin, follow redirects, or enter browser storage. */
+/**
+ * The routes that act for no account the page shows: finding out or establishing whose session it
+ * is, and signing out, which ends the browser's session whoever it belongs to. Every other session
+ * request names the account, the account routes under `/auth/` (profile, sessions, second factor)
+ * included, so a page that shows one account never changes another's (#692).
+ */
+const SIGNING_IN: ReadonlySet<string> = new Set(
+  [
+    'login',
+    'logout',
+    'register',
+    'verification/request',
+    'verify',
+    'reset/request',
+    'reset',
+    'options',
+    'session',
+  ].map((path) => `/api/v1/auth/${path}`),
+);
+
+/**
+ * Cookie credentials never leave this origin, follow redirects, or enter browser storage. A request
+ * names the account its page shows, `account`, except the sign-in routes (`SIGNING_IN`).
+ */
 export function browserRequest(
   input: Request,
   origin: string,
   cookie: string,
   timeoutMs = 20000,
+  account: string | null = null,
 ): Request {
   const url = new URL(input.url);
   if (
@@ -98,6 +124,8 @@ export function browserRequest(
   // Browsers set Origin themselves. Generated request types also describe non-browser clients.
   headers.delete('origin');
   headers.delete('x-shipkeep-csrf');
+  headers.delete(SHOWN_ACCOUNT_HEADER);
+  if (account && !SIGNING_IN.has(url.pathname)) headers.set(SHOWN_ACCOUNT_HEADER, account);
   if (!['GET', 'HEAD', 'OPTIONS'].includes(input.method)) {
     const name = `${url.protocol === 'https:' ? '__Host-' : ''}shipkeep_csrf=`;
     const values = cookie
@@ -121,10 +149,16 @@ export function browserRequest(
 export class IdentityApi {
   private readonly document = inject(DOCUMENT);
   private readonly send = inject(IDENTITY_FETCH);
+  private readonly shown = inject(ShownAccount);
   private readonly origin = this.document.location.origin;
   private readonly client = createShipkeepClient({
     baseUrl: this.origin,
-    fetch: (input: Request) => this.send(browserRequest(input, this.origin, this.document.cookie)),
+    fetch: async (input: Request) =>
+      this.shown.observe(
+        await this.send(
+          browserRequest(input, this.origin, this.document.cookie, undefined, this.shown.id()),
+        ),
+      ),
   });
 
   /** Public: the control plane version, shown in the dashboard frame. */
