@@ -4,6 +4,7 @@
 
 <p align="center">
   <a href="https://shipkeep.dev"><strong>Website</strong></a> ·
+  <a href="https://docs.shipkeep.dev"><strong>Documentation</strong></a> ·
   <a href="docs/PRODUCT.md"><strong>Product brief</strong></a> ·
   <a href="docs/ARCHITECTURE.md"><strong>Architecture</strong></a> ·
   <a href="docs/PLAN.md"><strong>Roadmap</strong></a> ·
@@ -26,7 +27,7 @@
 Shipkeep is a self-hosted platform to deploy applications, databases and services on servers you own: git push to deploy, automatic HTTPS, managed databases with backups, preview environments, logs, metrics and alerts, without Kubernetes.
 
 > [!NOTE]
-> **Shipkeep is in development.** Its latest prerelease, the first beta, [`v0.1.0-beta.2`](https://github.com/shipkeepdev/shipkeep/releases/tag/v0.1.0-beta.2), can be installed to try it, on servers you can afford to lose. It deploys images, and GitHub repositories built with a Dockerfile, Railpack or Nixpacks. It runs end to end in our test lab; real servers at real providers are the next step. [What works today](#what-works-today) says where it stands, and the [installation procedure](docs/INSTALL.md) says what was tested. It is built in the open under [Apache-2.0](LICENSE), and [contributions are welcome](CONTRIBUTING.md).
+> **Shipkeep is in development.** Its latest prerelease, the third beta, [`v0.1.0-beta.3`](https://github.com/shipkeepdev/shipkeep/releases/tag/v0.1.0-beta.3), can be installed to try it, on servers you can afford to lose. It deploys images, and GitHub repositories built with a Dockerfile, Railpack or Nixpacks. The previous beta ran end to end in our test lab; real servers at real providers are the next step. [What works today](#what-works-today) says where it stands, and the [installation procedure](docs/INSTALL.md) says what was tested. It is built in the open under [Apache-2.0](LICENSE), and [contributions are welcome](CONTRIBUTING.md).
 
 ## Why Shipkeep
 
@@ -92,7 +93,9 @@ shipkeep status --org <id> --project <id> --env <id>
 | Installation: the control plane on its own machine or with the applications, servers with one command                                 | Run with the published prerelease in the test lab, see the [installation procedure](docs/INSTALL.md). **Not yet on a real server or with a public certificate**                          |
 | Agent upgrades from the web UI, from signed releases                                                                                  | Built and tested in CI. In the test lab, two agents upgraded from the published `v0.1.0-alpha.8` to `v0.1.0-beta.2` while their application kept answering. **Not yet on a real server** |
 | Compose applications                                                                                                                  | Validator built, not connected yet                                                                                                                                                       |
-| WireGuard network, failover, managed databases, previews, alerts                                                                      | Planned, see the [roadmap](docs/PLAN.md)                                                                                                                                                 |
+| Private network between servers: a WireGuard mesh per organization, routed container networks, internal DNS                           | New in `v0.1.0-beta.3`. **Not yet run between real servers**                                                                                                                             |
+| A control plane for other people: quotas, account and organization deletion and export, terms and DPA, operator commands              | New in `v0.1.0-beta.3`, tested against a real database. Each part is off until set ([operations](docs/OPERATIONS.md))                                                                    |
+| Failover, managed databases, previews, alerts                                                                                         | Planned, see the [roadmap](docs/PLAN.md)                                                                                                                                                 |
 
 Continuous integration runs on every pull request: lint, unit, integration and browser tests, plus security scanners.
 
@@ -216,6 +219,8 @@ To send real emails instead, change the `SMTP_*` lines in `.env`. To connect an 
 [CONTRIBUTING.md](CONTRIBUTING.md) has the full rules, all the commands and the test setup.
 
 ## Documentation
+
+The user documentation is at [docs.shipkeep.dev](https://docs.shipkeep.dev): installation, a first deployment, deploying from GitHub, the concepts, and the `shipkeep.yml` and CLI references. It is built from [`apps/docs`](apps/docs) and from `docs/INSTALL.md`. The documents below are the project's own.
 
 - [Product brief](docs/PRODUCT.md)
 - [Architecture](docs/ARCHITECTURE.md)
