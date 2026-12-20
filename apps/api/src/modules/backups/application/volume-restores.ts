@@ -42,6 +42,7 @@ import {
 import {
   declaredSizes,
   dockerVolumeName,
+  restoredSet,
   type RestoredVolume,
 } from '../../deployments/domain/volumes';
 import { type NodeStatus, observedStatus } from '../../fleet/domain/node';
@@ -68,6 +69,7 @@ import {
   type RestoreChange,
   type RestoreStore,
 } from './ports';
+import { VolumeSchedules } from './volume-schedules';
 
 /** The path of an application, as the API names it. */
 export interface RestoredApplication extends BackedUpEnvironment {
@@ -96,6 +98,7 @@ export class VolumeRestores implements RestoringVolumes, OnModuleInit {
     private readonly backups: BackupRestores,
     private readonly confirmations: ConfirmationVerifier,
     private readonly access: BackupAccess,
+    private readonly schedules: VolumeSchedules,
     private readonly events: DomainEventBus,
   ) {}
 
@@ -230,12 +233,12 @@ export class VolumeRestores implements RestoringVolumes, OnModuleInit {
     { organizationId, projectId, environmentId }: RestoredApplication,
     backupId: string,
   ): Promise<VolumeBackup> {
-    const backup = await this.backups.restorable({ organizationId }, backupId, 'volume');
-    const elsewhere = backup.projectId !== projectId || backup.environmentId !== environmentId;
-    // One they may not deploy is hidden, as its environment may be.
-    if (elsewhere && !(await this.access.allows(context, 'deploy.run', backup)))
-      throw new NotFoundError('backup');
-    return backup;
+    // One they may not deploy is hidden, as its environment may be, its state too.
+    return this.backups.restorable({ organizationId }, backupId, 'volume', async (backup) => {
+      const elsewhere = backup.projectId !== projectId || backup.environmentId !== environmentId;
+      if (elsewhere && !(await this.access.allows(context, 'deploy.run', backup)))
+        throw new NotFoundError('backup');
+    });
   }
 
   /** The new volumes, beside those there are, and what fills each. */
@@ -322,8 +325,40 @@ export class VolumeRestores implements RestoringVolumes, OnModuleInit {
     return this.store.change(restoreId, { actionId }, now);
   }
 
-  restored(deploymentId: string, now: Date): Promise<void> {
-    return this.move(deploymentId, () => ({ state: 'switching' }), now);
+  /** Every volume holds its backup. */
+  async restored(deploymentId: string, now: Date): Promise<void> {
+    const filled = (await this.store.ofDeployment(deploymentId)).filter(
+      ({ endedAt, state }) => !endedAt && state === 'restoring',
+    );
+    await this.move(deploymentId, () => ({ state: 'switching' }), now);
+    await this.filled(deploymentId, filled, now);
+  }
+
+  /** Those whose server wrote the whole backup, audited as `volume.restore_filled`, one for each. */
+  private async filled(deploymentId: string, filled: readonly Restore[], now: Date): Promise<void> {
+    await this.events.publish(
+      filled.flatMap((restore) =>
+        restore.volumeId
+          ? [
+              createEvent({
+                type: 'volume.restore_filled',
+                organizationId: restore.organizationId,
+                actor: SYSTEM_ACTOR,
+                target: { type: 'volume', id: restore.volumeId },
+                payload: {
+                  projectId: restore.projectId,
+                  environmentId: restore.environmentId,
+                  applicationId: restore.applicationId,
+                  restoreId: restore.id,
+                  deploymentId,
+                  backupId: restore.backupId,
+                },
+                occurredAt: now,
+              }),
+            ]
+          : [],
+      ),
+    );
   }
 
   succeeded(deploymentId: string, previous: ReadonlyMap<string, string>, now: Date): Promise<void> {
@@ -351,10 +386,26 @@ export class VolumeRestores implements RestoringVolumes, OnModuleInit {
    * A deployment that ended otherwise leaves the application on the data it had. What it had restored
    * stays too, detached, until somebody deletes it: nothing here deletes data.
    */
-  private async onEvent({ type, target, occurredAt: now }: DomainEvent): Promise<void> {
+  private async onEvent({ type, target, payload, occurredAt: now }: DomainEvent): Promise<void> {
     if (type !== 'deployment.failed' && type !== 'deployment.cancelled') return;
     const left = (await this.store.ofDeployment(target.id)).filter(({ endedAt }) => !endedAt);
     if (!left.length) return;
+    // Its new release serves already, on the restored data: that data is the application's now.
+    if (payload['routing'] === 'new_release_serving') {
+      await this.keep(target.id, left, now);
+      return;
+    }
+    // Some may have been filled before another one failed: that is written down too.
+    const prefix = `d:${target.id}:data:`;
+    const steps = await this.pipeline.stepsUnder(prefix);
+    await this.filled(
+      target.id,
+      left.filter(
+        ({ state, volumeName }) =>
+          state === 'restoring' && steps.get(`${prefix}${volumeName}`)?.state === 'succeeded',
+      ),
+      now,
+    );
     const failure = deploymentFailed(type === 'deployment.cancelled');
     for (const { id, actionId } of left)
       await this.store.change(
@@ -370,6 +421,29 @@ export class VolumeRestores implements RestoringVolumes, OnModuleInit {
         SYSTEM_ACTOR,
         now,
       );
+  }
+
+  /** What `succeeded` does once the deployment ends: the restored volumes take the names. */
+  private async keep(deploymentId: string, left: readonly Restore[], now: Date): Promise<void> {
+    const [{ organizationId, projectId, environmentId, applicationId }] = left;
+    if (!applicationId) return;
+    const deployment = await this.deployments.find(applicationId, deploymentId);
+    const release =
+      deployment && (await this.deployments.release(applicationId, deployment.releaseId));
+    if (!release) throw new Error('a deployment that restored volumes lost its release');
+    const owner = { organizationId, projectId, environmentId, id: applicationId };
+    const previous = await this.applicationVolumes.takeOver(
+      owner,
+      await this.of(deploymentId),
+      restoredSet(now, release.number),
+      SYSTEM_ACTOR,
+      now,
+    );
+    await this.succeeded(deploymentId, previous, now);
+    // As once draining succeeded: nothing mounts the previous one any more, and the one that serves is
+    // backed up as its configuration says.
+    await this.applicationVolumes.detach(owner, release.config, SYSTEM_ACTOR, now);
+    await this.schedules.reconcile(organizationId, applicationId, release.config, now);
   }
 
   private publish(

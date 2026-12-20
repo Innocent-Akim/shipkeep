@@ -1,7 +1,8 @@
-import { create, type MessageInitShape } from '@bufbuild/protobuf';
+import { create, fromBinary, type MessageInitShape } from '@bufbuild/protobuf';
 import { Secret } from '@shipkeep/domain';
 import {
   type ActionRequest,
+  ActionRequestSchema,
   type ActionResultSchema,
   ActionUpdateSchema,
   OperationState,
@@ -18,6 +19,7 @@ import { tenantHttpFixture } from '../../testing/tenant-http';
 import type { TenantActor } from '../../testing/tenant-personas';
 import { DeploymentPipeline } from '../deployments/application/deployment-pipeline';
 import { AgentActions } from '../fleet/application/agent-actions';
+import { AGENT_ACTION_STORE, type AgentActionStore } from '../fleet/application/ports';
 import { TransferSigning } from '../fleet/application/transfer-signing';
 
 import { BACKUP_STORAGE, BACKUP_STORE, type BackupStore } from './application/ports';
@@ -56,6 +58,8 @@ describe('the restore of an application’s volumes with PostgreSQL', () => {
   let here: string;
   let there: string;
   let count = 0;
+  /** The time of each pass of a deployment: a test that depends on the day sets it. */
+  let clock = () => new Date();
 
   beforeAll(async () => {
     fixture = await tenantHttpFixture([
@@ -84,6 +88,7 @@ describe('the restore of an application’s volumes with PostgreSQL', () => {
     await (fixture as typeof fixture | undefined)?.close();
   });
   beforeEach(async () => {
+    clock = () => new Date();
     await fixture.prisma.identityThrottle.deleteMany();
   });
 
@@ -208,10 +213,11 @@ describe('the restore of an application’s volumes with PostgreSQL', () => {
     });
   }
   const pass = (deploymentId: string) =>
-    fixture.app.get(DeploymentPipeline).run(fixture.organizationId, deploymentId);
+    fixture.app.get(DeploymentPipeline).run(fixture.organizationId, deploymentId, clock);
   /**
    * The servers do what they are asked, until nothing is left or `until` says to stop before an
-   * action. `refuse` makes one fail with an error.
+   * action. `refuse` makes one fail with an error, by its step, or by its
+   * whole key when several have the same step.
    */
   async function serve(
     deploymentId: string,
@@ -236,7 +242,7 @@ describe('the restore of an application’s volumes with PostgreSQL', () => {
           if (options.until === step) return { log, seen };
           log.push(step);
           worked = true;
-          const error = options.refuse?.[step];
+          const error = options.refuse?.[key] ?? options.refuse?.[step];
           await actions.record(
             identity,
             create(ActionUpdateSchema, {
@@ -295,7 +301,7 @@ describe('the restore of an application’s volumes with PostgreSQL', () => {
     expect(log).toEqual(['net', 'pull', 'volume', 'volume', 'data']);
     const restore = seen.get('data:data');
     const [next] = (await volumes(app.id)).filter(({ id }) => id === asked.restores[0].volumeId);
-    expect(next.name).toMatch(/^data-restored-[0-9a-f]{6}$/);
+    expect(next.name).toMatch(/^data-restored-[0-9a-f]{28,}$/);
     expect(restore?.action).toMatchObject({
       case: 'restoreVolume',
       value: {
@@ -324,6 +330,20 @@ describe('the restore of an application’s volumes with PostgreSQL', () => {
       .expect(409);
     expect(kept.body).toMatchObject({ code: 'backup_restoring' });
 
+    // A detached volume already has the name the previous one would take: it takes another.
+    const { rows: numbered } = await admin.query<{ number: number }>(
+      'SELECT r.number FROM releases r JOIN deployments d ON d.release_id = r.id WHERE d.id = $1',
+      [asked.deployment.id],
+    );
+    const at = new Date();
+    clock = () => at;
+    const taken = `data-${at.toISOString().slice(0, 10).replaceAll('-', '')}-${String(numbered[0]?.number)}`;
+    await admin.query(
+      `INSERT INTO volumes SELECT (json_populate_record(NULL::volumes, (to_json(v)::jsonb ||
+         jsonb_build_object('id', $2::text, 'name', $3::text, 'docker_name', 'sk-test-taken',
+           'detached_at', now()))::json)).* FROM volumes v WHERE v.id = $1`,
+      [data.id, uuidv7(), taken],
+    );
     const ended = await serve(asked.deployment.id);
     expect([...log, ...ended.log]).not.toContain('task');
     const created = ended.seen.get('create:0')?.action;
@@ -338,7 +358,7 @@ describe('the restore of an application’s volumes with PostgreSQL', () => {
     expect(named(after, 'cache')).toMatchObject({ id: cache.id, detached: false });
     const aside = after.find(({ id }) => id === data.id);
     expect(aside).toMatchObject({ detached: true, docker_name: data.docker_name });
-    expect(aside?.name).toMatch(/^data-\d{8}-2$/);
+    expect(aside?.name).toBe(`${taken}-2`);
     expect(await why(data.id)).toMatchObject({ what: 'replaced', backupId });
     expect(await why(next.id)).toBeNull();
     // Its schedule goes on with the volume the application uses.
@@ -352,11 +372,22 @@ describe('the restore of an application’s volumes with PostgreSQL', () => {
       [asked.deployment.id],
     );
     expect(payloads).toHaveLength(1);
+    const stored = await tenant(() =>
+      fixture.app
+        .get<AgentActionStore>(AGENT_ACTION_STORE)
+        .findByKey(fixture.organizationId, here, `d:${asked.deployment.id}:data:data`),
+    );
+    const payload = stored && fromBinary(ActionRequestSchema, stored.payload);
+    expect(payload?.action).toMatchObject({
+      case: 'restoreVolume',
+      value: { s3Target: { identity: '', firstLine: '' } },
+    });
     const events = await auditLog().findMany({ where: { action: { contains: 'restore' } } });
     expect(events.map(({ action }) => action)).toEqual(
       expect.arrayContaining([
         'application.restore_requested',
         'volume.backup_restore_requested',
+        'volume.restore_filled',
         'volume.restored',
       ]),
     );
@@ -463,6 +494,10 @@ describe('the restore of an application’s volumes with PostgreSQL', () => {
       await bind(role);
       expect((await asked()).body).toMatchObject({ code: 'backup_not_found' });
     }
+    // Nor does its state show: whether its target is gone is for whoever may deploy there.
+    await admin.query('UPDATE backups SET target_id = NULL WHERE id = $1', [backupId]);
+    expect((await asked()).body).toMatchObject({ code: 'backup_not_found' });
+    await admin.query('UPDATE backups SET target_id = $2 WHERE id = $1', [backupId, targetId]);
     expect(await restores(app.path)).toEqual([]);
     await bind('admin');
     const { status, body } = await asked();
@@ -540,6 +575,8 @@ describe('the restore of an application’s volumes with PostgreSQL', () => {
       expect(audited.map(({ action }) => action)).toEqual([
         'volume.created',
         ...(step === 'volume' ? [] : ['volume.made']),
+        // Its data was all there before the application failed.
+        ...(step === 'health' ? ['volume.restore_filled'] : []),
         'volume.detached',
       ]);
       expect(await replicas(app.id)).toEqual([here]);
@@ -551,6 +588,71 @@ describe('the restore of an application’s volumes with PostgreSQL', () => {
     expect(
       created?.case === 'createContainer' && mounts(created.value).map(([source]) => source),
     ).toEqual(['data', 'cache'].map((name) => named(before, name).docker_name));
+  });
+
+  it('writes down each volume that got its data, even when another one fails', async () => {
+    const app = await application();
+    const before = await volumes(app.id);
+    const given = {
+      data: await backedUp(app, named(before, 'data')),
+      cache: await backedUp(app, named(before, 'cache')),
+    };
+    const { deployment, restores: made } = (await ask(app, given)).body as Asked;
+    await serve(deployment.id, {
+      refuse: { 'data:cache': 'the archive is cut short, or was changed' },
+    });
+    expect((await restores(app.path)).map(({ state }) => state)).toEqual(['failed', 'failed']);
+    const filled = await auditLog().findMany({
+      where: {
+        action: 'volume.restore_filled',
+        targetId: { in: made.map(({ volumeId }) => volumeId ?? '') },
+      },
+    });
+    expect(filled.map(({ targetId: id }) => id)).toEqual([
+      made.find(({ volumeName }) => volumeName === 'data')?.volumeId,
+    ]);
+  });
+
+  it('keeps the restored data once its release serves, however the deployment ends then', async () => {
+    for (const end of ['cancelled', 'failed'] as const) {
+      const app = await application();
+      const before = await volumes(app.id);
+      const backupId = await backedUp(app, named(before, 'data'));
+      const { deployment, restores: made } = (await ask(app, { data: backupId })).body as Asked;
+      // The new replica serves: what is left is to remove the previous container.
+      if (end === 'cancelled') {
+        await serve(deployment.id, { until: 'remove' });
+        await fixture
+          .post(`${app.path}/deployments/${deployment.id}/cancel`, 'owner', {})
+          .expect(200);
+        await serve(deployment.id);
+      } else await serve(deployment.id, { refuse: { remove: 'action failed' } });
+      const { body: shown } = await fixture
+        .get(`${app.path}/deployments/${deployment.id}`)
+        .expect(200);
+      expect(shown, end).toMatchObject({ state: end });
+      expect((await restores(app.path))[0], end).toMatchObject({ state: 'succeeded' });
+      const after = await volumes(app.id);
+      expect(named(after, 'data'), end).toMatchObject({ id: made[0].volumeId, detached: false });
+      expect(
+        after.find(({ id }) => id === named(before, 'data').id),
+        end,
+      ).toMatchObject({
+        detached: true,
+      });
+      // What the application runs on is backed up, and what it no longer mounts is not.
+      const { rows } = await admin.query('SELECT volume_id FROM backup_schedules');
+      expect(rows, end).toContainEqual({ volume_id: made[0].volumeId });
+      expect(rows, end).not.toContainEqual({ volume_id: named(before, 'data').id });
+      // The next deployment runs on the restored data.
+      const queued = await fixture.post(`${app.path}/deployments`, 'owner', {}).expect(201);
+      const { seen } = await serve((queued.body as Asked).deployment.id);
+      const created = seen.get('create:0')?.action;
+      expect(
+        created?.case === 'createContainer' && mounts(created.value).map(([source]) => source)[0],
+        end,
+      ).toBe(named(after, 'data').docker_name);
+    }
   });
 
   it('starts a stopped application again on its restored data', async () => {
