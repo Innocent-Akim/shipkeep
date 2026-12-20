@@ -261,6 +261,57 @@ jobs:
           docker logs sk-it-registry
           docker logs sk-it-s3
 
+  installed-builder:
+    # The builder people run (ADR 0030, #849): the functions of deploy/install.sh set it up on the
+    # runner itself, an Ubuntu 24.04 with systemd whose kernel restricts user namespaces, where the
+    # part "builds" above runs the standard BuildKit image, privileged. The same Go tests go through it.
+    name: Builds on the installed builder (Ubuntu 24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: agent/go.mod
+          cache-dependency-path: |
+            agent/go.sum
+            lib/go.sum
+      - name: Docker Engine 29, the oldest the installer takes
+        # The runner holds its Docker at the version of its image: version 29 is asked for by name,
+        # from Docker's own repository, as an operator would install it.
+        run: |
+          # Its own entry for that repository, under another key file, would conflict with this one.
+          grep -l download.docker.com /etc/apt/sources.list.d/* | xargs -r sudo rm -f --
+          sudo install -d -m 0755 /etc/apt/keyrings
+          curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo tee /etc/apt/keyrings/docker-ci.asc >/dev/null
+          printf 'Types: deb\nURIs: https://download.docker.com/linux/ubuntu\nSuites: noble\nComponents: stable\nSigned-By: /etc/apt/keyrings/docker-ci.asc\n' |
+            sudo tee /etc/apt/sources.list.d/docker-ci.sources >/dev/null
+          sudo apt-get update -qq
+          version=$(apt-cache madison docker-ce | awk '$3 ~ /^5:29\./ {print $3; exit}')
+          test -n "$version"
+          sudo apt-get install -y -qq --allow-downgrades --allow-change-held-packages \
+            "docker-ce=$version" "docker-ce-cli=$version" containerd.io docker-compose-plugin
+          docker version --format 'Docker {{.Server.Version}}'
+      - name: Install the builder, and build through it
+        env:
+          SHIPKEEP_IT_THROWAWAY: 'yes'
+          # Room for every build of the tests, which take about 8 GiB, under the cache's 70 %.
+          SHIPKEEP_IT_BUILD_DISK: '20'
+          SHIPKEEP_IT_BUILD_REPOSITORY: ${{ github.server_url }}/${{ github.repository }}.git
+          # The commit under test: the merge commit on a pull request, as in "builds" above (#582).
+          SHIPKEEP_IT_BUILD_COMMIT: ${{ github.sha }}
+        run: |
+          CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/shipkeep-agent" ./agent/cmd/shipkeep-agent
+          CGO_ENABLED=0 go test -c -tags integration -o "$RUNNER_TEMP/buildkit.test" ./agent/internal/buildkit/
+          sudo --preserve-env=GITHUB_ACTIONS,SHIPKEEP_IT_THROWAWAY,SHIPKEEP_IT_BUILD_DISK,SHIPKEEP_IT_BUILD_REPOSITORY,SHIPKEEP_IT_BUILD_COMMIT \
+            bash deploy/builder-test.sh "$RUNNER_TEMP/shipkeep-agent" "$RUNNER_TEMP/buildkit.test"
+      - name: Builder, egress proxy, Docker, AppArmor and firewall
+        if: failure()
+        run: |
+          sudo journalctl --no-pager -n 300 -u shipkeep-build -u shipkeep-egress -u docker
+          sudo journalctl --no-pager -k --grep 'apparmor="DENIED"' | tail -30
+          sudo nft list ruleset
+
   generated-code:
     name: Generated code is up to date
     runs-on: ubuntu-latest
