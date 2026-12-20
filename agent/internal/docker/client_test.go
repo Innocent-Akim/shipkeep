@@ -7,10 +7,13 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/shipkeepdev/shipkeep/lib/secret"
 )
@@ -296,6 +299,54 @@ func TestClientListsManagedNetworksAndRemovesThemByID(t *testing.T) {
 	}
 }
 
+// An image is removed by its repository and digest, never by force nor with its parents, and a
+// container is looked for by the image's full id, stopped ones included.
+func TestClientRemovesAnImageByDigestWithoutForce(t *testing.T) {
+	id, ref := "sha256:"+strings.Repeat("ab", 32), "registry.example.com:5000/acme/api@sha256:"+strings.Repeat("cd", 32)
+	var requests []string
+	status := http.StatusOK
+	client := fakeDaemon(t, func(w http.ResponseWriter, r *http.Request) {
+		requests = append(requests, r.Method+" "+r.URL.Path+" "+r.URL.Query().Encode())
+		w.WriteHeader(status)
+		if r.Method == http.MethodGet {
+			_ = json.NewEncoder(w).Encode([]ContainerSummary{{ID: "c1"}})
+		}
+	})
+	if used, err := client.ImageUsed(context.Background(), id); err != nil || !used {
+		t.Fatalf("used: %v, %v", used, err)
+	}
+	if err := client.RemoveImage(context.Background(), ref); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"GET /" + apiVersion + "/containers/json " + url.Values{"all": {"true"}, "limit": {"1"}, "filters": {`{"ancestor":["` + id + `"]}`}}.Encode(),
+		"DELETE /" + apiVersion + "/images/" + ref + " force=false&noprune=true",
+	}
+	if !slices.Equal(requests, want) {
+		t.Fatalf("requests %q, want %q", requests, want)
+	}
+	for code, expected := range map[int]error{http.StatusConflict: ErrConflict, http.StatusNotFound: ErrNotFound} {
+		status = code
+		if err := client.RemoveImage(context.Background(), ref); !errors.Is(err, expected) {
+			t.Fatalf("status %d: %v", code, err)
+		}
+	}
+	sent := len(requests)
+	for _, bad := range []string{"", "nginx", "nginx:latest", id, "nginx@" + id[:20], "nginx@" + id + "x", "a b@" + id, "a@b@" + id} {
+		if err := client.RemoveImage(context.Background(), bad); err == nil {
+			t.Fatalf("removed %q", bad)
+		}
+	}
+	for _, bad := range []string{"", "nginx", id[:20], id + `"]}`, strings.ToUpper(id)} {
+		if _, err := client.ImageUsed(context.Background(), bad); err == nil {
+			t.Fatalf("looked for the containers of %q", bad)
+		}
+	}
+	if len(requests) != sent {
+		t.Fatalf("a refused call reached Docker: %q", requests[sent:])
+	}
+}
+
 func TestNetworkRoutedSubnet(t *testing.T) {
 	network := func(mode string, subnets ...string) Network {
 		n := Network{Options: map[string]string{GatewayModeIPv4: mode}}
@@ -317,5 +368,29 @@ func TestNetworkRoutedSubnet(t *testing.T) {
 		if _, ok := n.RoutedSubnet(); ok {
 			t.Fatalf("%s taken for a routed network", name)
 		}
+	}
+}
+
+// A start answers once the container's process runs, which a busy daemon delays past the response
+// timeout of the other calls: the start waits for it, and only for it.
+func TestAStartWaitsForABusyDaemon(t *testing.T) {
+	client := fakeDaemon(t, func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(300 * time.Millisecond)
+		if strings.HasSuffix(r.URL.Path, "/containers/create") {
+			_, _ = w.Write([]byte(`{"Id":"c"}`))
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	transport, ok := client.http.Transport.(*http.Transport)
+	if !ok {
+		t.Fatal("the client has another transport")
+	}
+	transport.ResponseHeaderTimeout = 50 * time.Millisecond
+	if _, err := client.CreateContainer(t.Context(), "sk-busy", ContainerConfig{}); err == nil {
+		t.Fatal("the other calls do not time out: this test proves nothing")
+	}
+	if err := client.StartContainer(t.Context(), "c"); err != nil {
+		t.Fatalf("a slow start failed: %v", err)
 	}
 }

@@ -2,7 +2,30 @@ import AxeBuilder from '@axe-core/playwright';
 import type { Locator, Page } from 'playwright';
 
 // Used only inside a callback serialized into Chromium; DOM lib globals stay out of the Node project.
-declare const document: { getAnimations: () => { playState: string }[] };
+// What runs in the page, which this Node project's types do not describe.
+declare const document: {
+  getAnimations: () => { playState: string }[];
+  fonts: {
+    status: string;
+    addEventListener: (type: 'loadingdone', listener: () => void) => void;
+    removeEventListener: (type: 'loadingdone', listener: () => void) => void;
+  };
+};
+declare class MutationObserver {
+  constructor(callback: () => void);
+  observe(target: unknown, options: Record<string, boolean>): void;
+  disconnect(): void;
+}
+declare function addEventListener(
+  type: 'resize' | 'scroll',
+  listener: () => void,
+  capture?: boolean,
+): void;
+declare function removeEventListener(
+  type: 'resize' | 'scroll',
+  listener: () => void,
+  capture?: boolean,
+): void;
 
 export const FIXTURE_PASSWORD = 'browser fixture passphrase 2026';
 
@@ -89,22 +112,66 @@ export async function createAccount(page: Page, messages: string[], email: strin
   await signIn(page, email);
 }
 
-/** Entrance animations fade text in; contrast is measured once they are over. */
+/**
+ * Entrance animations fade text in; contrast is measured once they are over. A font still loading
+ * moves the text it is for once it comes, so measures wait for it too.
+ */
 async function settled(page: Page): Promise<void> {
-  await page.waitForFunction(() =>
-    document.getAnimations().every((animation) => animation.playState !== 'running'),
+  await page.waitForFunction(
+    () =>
+      document.fonts.status === 'loaded' &&
+      document.getAnimations().every((animation) => animation.playState !== 'running'),
   );
+}
+
+/**
+ * What axe finds, as the rule and where: never snapshots, which could contain private form values. It
+ * reads a page in several turns, and compares where things were with where they are: one that moved in
+ * between, because a poll brought a row or a font came, shows text and buttons over one another that never were. What
+ * is found then counts for nothing, and the page is read again.
+ */
+async function violations(page: Page, axe: () => AxeBuilder): Promise<string[]> {
+  for (let attempt = 1; ; attempt++) {
+    await settled(page);
+    const moved = await page.evaluateHandle(() => {
+      const seen = { moved: false };
+      const note = () => {
+        seen.moved = true;
+      };
+      const watcher = new MutationObserver(note);
+      watcher.observe(document, {
+        attributes: true,
+        characterData: true,
+        childList: true,
+        subtree: true,
+      });
+      addEventListener('resize', note);
+      addEventListener('scroll', note, true);
+      document.fonts.addEventListener('loadingdone', note);
+      return {
+        end: () => {
+          watcher.disconnect();
+          removeEventListener('resize', note);
+          removeEventListener('scroll', note, true);
+          document.fonts.removeEventListener('loadingdone', note);
+          return seen.moved;
+        },
+      };
+    });
+    const { violations } = await axe().analyze();
+    const still = !(await moved.evaluate((watch) => watch.end()));
+    await moved.dispose();
+    const found = violations.flatMap(({ id, nodes }) =>
+      nodes.map((node) => `${id}: ${String(node.target.at(0))}`),
+    );
+    // A real one is found again each time.
+    if (!found.length || still || attempt === 5) return found;
+  }
 }
 
 /** Every axe rule, best practices included, naming the rule and the element it found. */
 export async function accessibleStrict(page: Page): Promise<void> {
-  await settled(page);
-  const result = await new AxeBuilder({ page }).analyze();
-  expect(
-    result.violations.flatMap(({ id, nodes }) =>
-      nodes.map((node) => `${id}: ${String(node.target.at(0))}`),
-    ),
-  ).toEqual([]);
+  expect(await violations(page, () => new AxeBuilder({ page }))).toEqual([]);
 }
 
 // Playwright failure call logs can include fill arguments. Keep private values out of diagnostics.
@@ -117,14 +184,6 @@ export async function fillPrivate(field: Locator, value: string): Promise<void> 
 }
 
 export async function accessible(page: Page): Promise<void> {
-  await settled(page);
-  const result = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
-    .analyze();
-  // The rule and where, never snapshots that could contain private form values.
-  expect(
-    result.violations.flatMap(({ id, nodes }) =>
-      nodes.map((node) => `${id}: ${String(node.target.at(0))}`),
-    ),
-  ).toEqual([]);
+  const tags = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'];
+  expect(await violations(page, () => new AxeBuilder({ page }).withTags(tags))).toEqual([]);
 }

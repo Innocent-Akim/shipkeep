@@ -69,6 +69,8 @@ import {
   type PipelineStore,
   REFERENCED_DATABASES,
   type ReferencedDatabases,
+  SERVER_IMAGE_CLEANING,
+  type ServerImageCleaning,
   VOLUME_COPIES,
   type VolumeCopies,
 } from './ports';
@@ -139,6 +141,7 @@ export class DeploymentPipeline {
     @Inject(REFERENCED_DATABASES) private readonly databases: ReferencedDatabases,
     @Inject(VOLUME_COPIES) private readonly copies: Pick<VolumeCopies, 'pausing'>,
     private readonly restoring: VolumeRestoring,
+    @Inject(SERVER_IMAGE_CLEANING) private readonly images: ServerImageCleaning,
   ) {}
 
   /**
@@ -214,6 +217,10 @@ export class DeploymentPipeline {
         // A finished deployment runs again when one of its actions ends, such as the route removal
         // of its cleanup: what that action held reserved may now be free (#302).
         await this.tenant(application, () => this.releaseDomains(application, now));
+        // Its success is committed, so nothing here can undo it. When the control plane stops before
+        // this, or it fails, the deployment's job runs again and comes back here (#217).
+        if (context.deployment.state === 'succeeded')
+          await this.images.ask(application.organizationId);
         return 'done';
       case 'resolve_image': {
         const image = context.release.config.build?.image ?? '';
@@ -329,6 +336,9 @@ export class DeploymentPipeline {
             )
               return { stale: true } as const;
             return await this.enqueue(loaded, decision.steps, now, source);
+          }).catch(async (error: unknown) => {
+            if (source) await this.revokeUnqueued(context.deployment.id, source.token, now);
+            throw error;
           });
           // A token minted for a build that was not queued here (the deployment moved on, a step
           // failed, or another run queued the build first) is revoked at once: nothing holds it.
@@ -811,6 +821,21 @@ export class DeploymentPipeline {
       if (!loaded.context.deployment.plan.maintenance)
         await this.pipeline.stop(loaded.application.id, [loaded.context.release.id], now);
       await this.releaseDomains(loaded.application, now);
+    }
+  }
+
+  /**
+   * Revokes a token whose build could not be recorded (#547). A commit whose answer was lost may have
+   * recorded it all the same: once a build is queued, its token is left alone. So it is while the
+   * database does not answer: the token reads one repository, for an hour at most.
+   */
+  private async revokeUnqueued(deploymentId: string, token: Secret, now: Date): Promise<void> {
+    try {
+      const loaded = await this.load(deploymentId, now);
+      if (loaded?.context.steps.has(buildKey(deploymentId))) return;
+      await this.repositories.revoke(token);
+    } catch {
+      // The run already fails, for a reason of its own.
     }
   }
 
