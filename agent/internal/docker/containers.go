@@ -24,10 +24,16 @@ type Container struct {
 			IPAddress string `json:"IPAddress"`
 		} `json:"Networks"`
 	} `json:"NetworkSettings"`
-	State struct {
-		Running  bool   `json:"Running"`
-		Status   string `json:"Status"`
-		ExitCode int    `json:"ExitCode"`
+	// RestartCount is how many times Docker started the container again by its restart policy.
+	RestartCount int `json:"RestartCount"`
+	State        struct {
+		Running bool `json:"Running"`
+		// Restarting: the process ended and Docker starts it again by the restart policy; Running
+		// stays true meanwhile.
+		Restarting bool   `json:"Restarting"`
+		Status     string `json:"Status"`
+		// ExitCode is the last run's, also while the container restarts.
+		ExitCode int `json:"ExitCode"`
 		// OOMKilled: the kernel killed a process of the container for memory since it started. The
 		// container may still run.
 		OOMKilled bool `json:"OOMKilled"`

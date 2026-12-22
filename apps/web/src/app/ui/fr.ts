@@ -1355,7 +1355,18 @@ export const FR: Readonly<Record<string, string>> = {
   'Linked apps will lose their connection.': 'Les apps liées perdront leur connexion.',
   'Load latest version': 'Charger la dernière version',
   'Load older actions': 'Charger les plus anciennes',
-  'Load older events': 'Charger les plus anciens',
+  Newer: 'Plus récents',
+  Older: 'Plus anciens',
+  'Page {page}': 'Page {page}',
+  'Pages of events': 'Pages des événements',
+  "People's changes": 'Changements des personnes',
+  Everything: 'Tout',
+  'What members and their API tokens did.': "Ce que les membres et leurs jetons d'API ont fait.",
+  'With what agents and Shipkeep itself did.':
+    'Avec ce que les agents et Shipkeep lui-même ont fait.',
+  'Nobody has changed anything here yet. Everything shows what agents and Shipkeep did.':
+    "Personne n'a encore rien changé ici. Tout montre ce que les agents et Shipkeep ont fait.",
+  'This page of events could not be loaded.': "Cette page d'événements n'a pas pu être chargée.",
   'Load tokens again': 'Recharger les jetons',
   'Loading API tokens…': "Chargement des jetons d'API…",
   'Loading access…': 'Chargement des accès…',
@@ -2108,6 +2119,61 @@ export const FR: Readonly<Record<string, string>> = {
   'refused · lease superseded': 'refusé · bail remplacé',
   'registry certificate not trusted': 'certificat du registre non reconnu',
   'registry refused the pull': 'le registre a refusé le pull',
+  'Stopping the application': "Arrêt de l'application",
+  '{done} of {total} steps done': '{done} étapes faites sur {total}',
+  'Remove its route on {server}': 'Retirer sa route sur {server}',
+  'Stop a replica on {server}': 'Arrêter une réplique sur {server}',
+  'Remove the stopped replica on {server}': 'Retirer la réplique arrêtée sur {server}',
+  'Change its route on {server}': 'Changer sa route sur {server}',
+  'under way': 'en cours',
+  done: 'fait',
+  'Queued: its servers are told in a moment.':
+    'En file : ses serveurs sont prévenus dans un instant.',
+  'Its servers are removing what they still hold of it: its routes and containers. It is deleted as soon as they confirm.':
+    "Ses serveurs retirent ce qu'ils gardent encore d'elle : ses routes et ses conteneurs. Elle est supprimée dès qu'ils le confirment.",
+  'command not in the image': "commande absente de l'image",
+  'command not executable': 'commande non exécutable',
+  'stopped before it was healthy': 'arrêté avant d’être en bonne santé',
+  'nothing answers on its port': 'rien ne répond sur son port',
+  'health check unanswered': 'contrôle de santé sans réponse',
+  'health check path not found': 'chemin du contrôle de santé introuvable',
+  'health check answered 4xx': 'contrôle de santé en 4xx',
+  'health check answered 5xx': 'contrôle de santé en 5xx',
+  'no single port to check': 'pas un seul port à contrôler',
+  "the container's command is not in its image":
+    "la commande du conteneur n'est pas dans son image",
+  "the container's command is not executable": "la commande du conteneur n'est pas exécutable",
+  'the container stopped before it was healthy':
+    "le conteneur s'est arrêté avant d'être en bonne santé",
+  'nothing answers on the port the health check reaches':
+    'rien ne répond sur le port que le contrôle de santé atteint',
+  'the health check got no answer in time': "le contrôle de santé n'a pas eu de réponse à temps",
+  "the health check's path answered 404 Not Found":
+    'le chemin du contrôle de santé a répondu 404 Not Found',
+  "the health check's path answered with a 4xx status":
+    'le chemin du contrôle de santé a répondu avec un statut 4xx',
+  "the health check's path answered with a 5xx status":
+    'le chemin du contrôle de santé a répondu avec un statut 5xx',
+  'the health check has no single port to reach':
+    "le contrôle de santé n'a pas un seul port à atteindre",
+  "A replica did not start: its command is not in the image. Check run.command in shipkeep.yml, or the image's own command.":
+    "Une réplique n'a pas démarré : sa commande n'est pas dans l'image. Vérifiez run.command dans shipkeep.yml, ou la commande propre à l'image.",
+  'A replica did not start: its command is a file it may not run. Make it executable in the image.':
+    "Une réplique n'a pas démarré : sa commande est un fichier qu'elle ne peut pas exécuter. Rendez-le exécutable dans l'image.",
+  'A replica stopped before it became healthy: its logs, on its application page, say why.':
+    "Une réplique s'est arrêtée avant d'être en bonne santé : ses journaux, sur la page de son application, disent pourquoi.",
+  'A replica did not become healthy: nothing answers on its port. Check that the application listens on run.port, on every address (0.0.0.0), not only 127.0.0.1.':
+    "Une réplique n'est pas devenue saine : rien ne répond sur son port. Vérifiez que l'application écoute sur run.port, sur toutes les adresses (0.0.0.0), pas seulement 127.0.0.1.",
+  'A replica did not become healthy: its health check got no answer in time. Give it a longer run.healthcheck.start_period if it starts slowly.':
+    "Une réplique n'est pas devenue saine : son contrôle de santé n'a pas eu de réponse à temps. Donnez-lui un run.healthcheck.start_period plus long si elle démarre lentement.",
+  'A replica did not become healthy: its health check path answered 404 Not Found. Check run.healthcheck.path in shipkeep.yml.':
+    "Une réplique n'est pas devenue saine : le chemin de son contrôle de santé a répondu 404 Not Found. Vérifiez run.healthcheck.path dans shipkeep.yml.",
+  'A replica did not become healthy: its health check path answered with a 4xx status. The path must answer without signing in.':
+    "Une réplique n'est pas devenue saine : le chemin de son contrôle de santé a répondu avec un statut 4xx. Ce chemin doit répondre sans connexion.",
+  'A replica did not become healthy: its health check path answered with a 5xx status. Its logs, on its application page, say why.':
+    "Une réplique n'est pas devenue saine : le chemin de son contrôle de santé a répondu avec un statut 5xx. Ses journaux, sur la page de son application, disent pourquoi.",
+  'A replica could not be checked: its image exposes no single port. Set run.port in shipkeep.yml.':
+    "Une réplique n'a pas pu être contrôlée : son image n'expose pas un seul port. Indiquez run.port dans shipkeep.yml.",
   'registry unreachable': 'registre injoignable',
   releasing: 'release',
   removed: 'retiré',
