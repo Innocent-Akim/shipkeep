@@ -7,6 +7,7 @@ import {
   inject,
   input,
   signal,
+  untracked,
 } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -14,7 +15,9 @@ import { RouterLink } from '@angular/router';
 import { ageSeconds, bytes, nodeStatus, percent } from '../dashboard/format';
 import { MutationRunner } from '../identity/mutation-runner';
 import { PrivateClipboard } from '../identity/private-clipboard';
+import { ShellContext } from '../shell/shell-context';
 import { I18n, T } from '../ui/i18n';
+import { Reveal } from '../ui/reveal';
 import { Collection } from '../workspace/collection';
 import { recoverOnEdit } from '../workspace/form-recovery';
 import { required } from '../workspace/validators';
@@ -54,6 +57,7 @@ const COLUMNS =
 @Component({
   selector: 'sk-servers-page',
   imports: [
+    Reveal,
     AgentUpgrades,
     ServerRemoval,
     NodeMetricsPanel,
@@ -363,27 +367,38 @@ sudo install -m 0600 /dev/stdin /etc/shipkeep/join-token</pre>
                   <label for="join-password" class="text-[12px] text-fg3">{{
                     'Password' | t
                   }}</label>
-                  <input
-                    id="join-password"
-                    class="input"
-                    type="password"
-                    formControlName="password"
-                    autocomplete="current-password"
-                  />
+                  <sk-reveal>
+                    <input
+                      id="join-password"
+                      class="input"
+                      type="password"
+                      formControlName="password"
+                      autocomplete="current-password"
+                    />
+                  </sk-reveal>
                 </div>
-                <div class="flex flex-col gap-1.5">
-                  <label for="join-totp" class="text-[12px] text-fg3">{{
-                    'Authentication code' | t
-                  }}</label>
-                  <input
-                    id="join-totp"
-                    class="input font-mono"
-                    formControlName="totp"
-                    inputmode="numeric"
-                    autocomplete="one-time-code"
-                    [placeholder]="'if enabled' | t"
-                  />
-                </div>
+                @if (shell.mfa() !== false) {
+                  <div class="flex flex-col gap-1.5">
+                    <label for="join-totp" class="text-[12px] text-fg3">{{
+                      'Authentication code' | t
+                    }}</label>
+                    <input
+                      id="join-totp"
+                      class="input font-mono"
+                      formControlName="totp"
+                      inputmode="numeric"
+                      autocomplete="one-time-code"
+                      [required]="shell.mfa() === true"
+                      [placeholder]="(shell.mfa() ? 'Required' : 'if enabled') | t"
+                      [attr.aria-describedby]="shell.mfa() ? 'join-totp-hint' : null"
+                    />
+                    @if (shell.mfa()) {
+                      <span id="join-totp-hint" class="field-hint mt-0">{{
+                        'Your account has a second factor: the code your app shows.' | t
+                      }}</span>
+                    }
+                  </div>
+                }
               </div>
               <div>
                 <button
@@ -414,6 +429,7 @@ sudo install -m 0600 /dev/stdin /etc/shipkeep/join-token</pre>
   `,
 })
 export class ServersPage {
+  protected readonly shell = inject(ShellContext);
   private readonly api = inject(FleetApi);
   protected readonly i18n = inject(I18n);
   private readonly installer = inject(InstallCommand);
@@ -489,6 +505,13 @@ export class ServersPage {
   ];
 
   constructor() {
+    // A code typed before the account was known to have no second factor goes with its field.
+    effect(() => {
+      if (this.shell.mfa() === false)
+        untracked(() => {
+          this.join.controls.totp.reset('');
+        });
+    });
     recoverOnEdit(this.join, this.runner);
     effect(() => {
       this.organizationId();

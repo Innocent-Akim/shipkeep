@@ -1,4 +1,4 @@
-<section class="border-b border-line py-8" aria-labelledby="mfa-title">
+<section aria-labelledby="mfa-title">
   <h2 #heading id="mfa-title" tabindex="-1">{{ 'Two-factor authentication' | t }}</h2>
   @if (store.state() === 'loading') {
     <p class="text-muted" role="status">{{ 'Checking two-factor authentication…' | t }}</p>
@@ -144,16 +144,18 @@
           <legend class="sr-only">{{ 'Confirm this security change' | t }}</legend>
           <div>
             <label for="mfa-password">{{ 'Current password' | t }}</label>
-            <input
-              #password
-              id="mfa-password"
-              type="password"
-              autocomplete="current-password"
-              formControlName="password"
-              aria-describedby="mfa-password-error"
-              [attr.aria-invalid]="!!store.errorFor('password')"
-              required
-            />
+            <sk-reveal>
+              <input
+                #password
+                id="mfa-password"
+                type="password"
+                autocomplete="current-password"
+                formControlName="password"
+                aria-describedby="mfa-password-error"
+                [attr.aria-invalid]="!!store.errorFor('password')"
+                required
+              />
+            </sk-reveal>
             <p class="field-error" id="mfa-password-error">{{ store.errorFor('password') | t }}</p>
           </div>
           @if (store.mode() !== 'setup') {

@@ -13,7 +13,9 @@ import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 
 import { MutationRunner } from '../identity/mutation-runner';
 import { PrivateClipboard } from '../identity/private-clipboard';
+import { ShellContext } from '../shell/shell-context';
 import { LocalDate, T } from '../ui/i18n';
+import { Reveal } from '../ui/reveal';
 import { required } from '../workspace/validators';
 
 import { FleetApi, type FleetNode, type NodeReadoption } from './fleet-api';
@@ -35,7 +37,7 @@ const SERIAL_COMMAND =
  */
 @Component({
   selector: 'sk-node-readoptions',
-  imports: [LocalDate, ReactiveFormsModule, T],
+  imports: [Reveal, LocalDate, ReactiveFormsModule, T],
   providers: [MutationRunner, PrivateClipboard],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -163,27 +165,38 @@ const SERIAL_COMMAND =
                           <label for="readopt-password" class="text-[12px] text-fg3">{{
                             'Password' | t
                           }}</label>
-                          <input
-                            id="readopt-password"
-                            class="input"
-                            type="password"
-                            formControlName="password"
-                            autocomplete="current-password"
-                          />
+                          <sk-reveal>
+                            <input
+                              id="readopt-password"
+                              class="input"
+                              type="password"
+                              formControlName="password"
+                              autocomplete="current-password"
+                            />
+                          </sk-reveal>
                         </div>
-                        <div class="flex flex-col gap-1.5">
-                          <label for="readopt-totp" class="text-[12px] text-fg3">{{
-                            'Authentication code' | t
-                          }}</label>
-                          <input
-                            id="readopt-totp"
-                            class="input font-mono"
-                            formControlName="totp"
-                            inputmode="numeric"
-                            autocomplete="one-time-code"
-                            [placeholder]="'if enabled' | t"
-                          />
-                        </div>
+                        @if (shell.mfa() !== false) {
+                          <div class="flex flex-col gap-1.5">
+                            <label for="readopt-totp" class="text-[12px] text-fg3">{{
+                              'Authentication code' | t
+                            }}</label>
+                            <input
+                              id="readopt-totp"
+                              class="input font-mono"
+                              formControlName="totp"
+                              inputmode="numeric"
+                              autocomplete="one-time-code"
+                              [required]="shell.mfa() === true"
+                              [placeholder]="(shell.mfa() ? 'Required' : 'if enabled') | t"
+                              [attr.aria-describedby]="shell.mfa() ? 'readopt-totp-hint' : null"
+                            />
+                            @if (shell.mfa()) {
+                              <span id="readopt-totp-hint" class="field-hint mt-0">{{
+                                'Your account has a second factor: the code your app shows.' | t
+                              }}</span>
+                            }
+                          </div>
+                        }
                       </div>
                       <div class="flex flex-wrap gap-2">
                         <button
@@ -222,6 +235,7 @@ const SERIAL_COMMAND =
   `,
 })
 export class NodeReadoptions {
+  protected readonly shell = inject(ShellContext);
   private readonly api = inject(FleetApi);
   protected readonly runner = inject(MutationRunner);
   protected readonly clipboard = inject(PrivateClipboard);
@@ -261,6 +275,13 @@ export class NodeReadoptions {
   });
 
   constructor() {
+    // A code typed before the account was known to have no second factor goes with its field.
+    effect(() => {
+      if (this.shell.mfa() === false)
+        untracked(() => {
+          this.proof.controls.totp.reset('');
+        });
+    });
     effect(() => {
       this.organizationId();
       untracked(() => {
