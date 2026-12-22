@@ -30,6 +30,7 @@ import {
   type ServerVolumeList,
 } from './fleet-api';
 import { NodeMetricsPanel } from './node-metrics';
+import { PublicAddressesEditor } from './public-addresses-editor';
 import { ServerVolumes } from './server-volumes';
 import { UntrackedContainers } from './untracked-containers';
 import { serverView, type Text } from './server-view';
@@ -63,6 +64,7 @@ const COLUMNS =
     LocalDate,
     NgTemplateOutlet,
     NodeMetricsPanel,
+    PublicAddressesEditor,
     RouterLink,
     ServerVolumes,
     T,
@@ -271,12 +273,28 @@ const COLUMNS =
                       @for (f of v.machine; track f.label) {
                         <div class="field-row">
                           <div class="field-label">{{ f.label | t }}</div>
-                          <div
-                            class="min-w-0 truncate text-[13px]"
-                            [class.font-mono]="f.mono && f.value"
-                            [class.text-dim]="!f.value"
-                          >
-                            {{ f.value ?? (f.none ?? 'Not reported' | t) }}
+                          <div class="flex min-w-0 items-center gap-3">
+                            <div
+                              class="min-w-0 flex-1 truncate text-[13px]"
+                              [class.font-mono]="f.mono && f.value"
+                              [class.text-dim]="!f.value"
+                            >
+                              {{ f.value ?? (f.none ?? 'Not reported' | t) }}
+                            </div>
+                            <!-- The addresses its domains are checked against are set here too, not only in the list. -->
+                            @if (f.label === 'Public addresses' && node(); as n) {
+                              <button
+                                type="button"
+                                class="btn btn-xs shrink-0"
+                                [disabled]="addressesSaving()"
+                                [attr.aria-label]="
+                                  'Edit the public addresses of {name}' | t: { name: n.name }
+                                "
+                                (click)="editing.set(n)"
+                              >
+                                {{ (n.publicAddresses.length ? 'Change' : 'Set') | t }}
+                              </button>
+                            }
                           </div>
                         </div>
                       }
@@ -287,6 +305,16 @@ const COLUMNS =
                         </div>
                       </div>
                     </div>
+                    <!-- The server as it was when the editor opened: a refresh never replaces what is typed. -->
+                    @if (editing(); as n) {
+                      <sk-public-addresses-editor
+                        [organizationId]="organizationId()"
+                        [node]="n"
+                        (saved)="addressesSaved($event)"
+                        (cancelled)="editing.set(null)"
+                        (saving)="addressesSaving.set($event)"
+                      />
+                    }
                     <sk-node-metrics [organizationId]="organizationId()" [nodes]="nodes()" />
                   }
                 }
@@ -335,6 +363,9 @@ export class ServerPage {
     () => SECTIONS.find((x) => x.k === this.section())?.k ?? 'general',
   );
   protected readonly node = signal<FleetNode | null>(null);
+  /** The server whose public addresses are being edited, as it was when the editor opened. */
+  protected readonly editing = signal<FleetNode | null>(null);
+  protected readonly addressesSaving = signal(false);
   private readonly replicas = signal<NodeReplicaList | null>(null);
   /** Null when they cannot be read: the rest of the page does not need them. */
   protected readonly volumes = signal<ServerVolumeList | null>(null);
@@ -364,6 +395,7 @@ export class ServerPage {
       this.nodeId();
       untracked(() => {
         this.node.set(null);
+        this.editing.set(null);
         this.replicas.set(null);
         this.volumes.set(null);
         this.state.set('loading');
@@ -437,5 +469,14 @@ export class ServerPage {
     return value.toLocaleString(this.i18n.language() === 'fr' ? 'fr-FR' : 'en-US', {
       maximumFractionDigits: 2,
     });
+  }
+
+  /** The saved server comes back from the editor: the page shows its addresses at once. */
+  protected addressesSaved(node: FleetNode): void {
+    // A read that began before the save would put the old addresses back.
+    this.#revision++;
+    this.node.set(node);
+    this.editing.set(null);
+    this.addressesSaving.set(false);
   }
 }
