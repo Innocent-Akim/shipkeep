@@ -1029,9 +1029,41 @@ describe('DeploymentPipeline', () => {
       await w.subject.run(ORG, w.deployment.id, () => NOW);
       expect(w.deployment).toMatchObject({
         state: 'failed',
-        error: 'No node can run replica 1 of 1 (edge-1: cpu).',
+        error:
+          'No node can run replica 1 of 1 (edge-1: not enough free CPU: a replica reserves 1 CPU and 0 CPU is left; lower resources.cpu or place the application on another server).',
       });
       expect(w.allocations).toEqual([]);
+    });
+
+    it('says how much is left beside the replicas placed before the one that does not fit', async () => {
+      const w = world({
+        nodes: [{ ...oneCore, facts: { ...oneCore.facts, memory_bytes: 700 * 2 ** 20 } }],
+        config: { ...config, resources: { cpu: '100m', memory: '256Mi' }, scale: { replicas: 3 } },
+      });
+      await w.subject.run(ORG, w.deployment.id, () => NOW);
+      expect(w.deployment.error).toBe(
+        'No node can run replica 3 of 3 (edge-1: not enough free memory: a replica reserves 256 MiB and 188 MiB is left; lower resources.memory or place the application on another server).',
+      );
+    });
+
+    it('never shows the amount asked and the amount left as the same number', async () => {
+      const w = world({
+        nodes: [{ ...oneCore, facts: { ...oneCore.facts, memory_bytes: 244 * 2 ** 20 } }],
+        config: { ...config, resources: { memory: '256M' } },
+      });
+      await w.subject.run(ORG, w.deployment.id, () => NOW);
+      expect(w.deployment.error).toContain('a replica reserves 245 MiB and 244 MiB is left;');
+    });
+
+    it('says when a node has nothing for applications, unreported or all reserved', async () => {
+      const { cpu_count: _, ...unreported } = oneCore.facts;
+      for (const facts of [unreported, { ...oneCore.facts, reserved_cpu_millis: 2000 }]) {
+        const w = world({ nodes: [{ ...oneCore, facts }] });
+        await w.subject.run(ORG, w.deployment.id, () => NOW);
+        expect(w.deployment.error).toBe(
+          'No node can run replica 1 of 1 (edge-1: it has no CPU for applications: its agent reported none, or the control plane keeps all of it).',
+        );
+      }
     });
   });
 
