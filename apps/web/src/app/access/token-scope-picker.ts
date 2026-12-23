@@ -38,8 +38,8 @@ export interface TokenGrant {
 }
 export const PROFILE_ONLY: TokenGrant = { scopes: [{ permission: 'profile.read' }] };
 
-/** The picker's words for each permission a token can be granted (BEARER_GRANTS, #208). */
-const LABELS: Readonly<Record<BearerPermission, string>> = {
+/** The words for each permission a token can be granted (BEARER_GRANTS, #208). */
+export const PERMISSION_LABELS: Readonly<Record<BearerPermission, string>> = {
   'organization.read': 'Read the organization',
   'organization.update': 'Change organization settings',
   'project.create': 'Create projects',
@@ -61,13 +61,40 @@ const LABELS: Readonly<Record<BearerPermission, string>> = {
  * API's route matrix test ties it to the bearer routes.
  */
 const PERMISSIONS: readonly { permission: Permission; level: Level; label: string }[] =
-  BEARER_GRANTS.map((grant) => ({ ...grant, label: LABELS[grant.permission] }));
+  BEARER_GRANTS.map((grant) => ({ ...grant, label: PERMISSION_LABELS[grant.permission] }));
+
+/**
+ * What a token of a level may read above it, since its work needs it: deploying a repository starts
+ * from the ones that the organization connected, and an environment is known by its project's name.
+ * Reading only, so that a token never changes more than the level chosen.
+ */
+const ABOVE: readonly { permission: Permission; level: Level; label: string }[] = [
+  { permission: 'project.read', level: 'project', label: 'Read its project' },
+  {
+    permission: 'organization.read',
+    level: 'organization',
+    label: 'Read the organization, with the repositories it connected',
+  },
+];
+
+/**
+ * What the tools of `shipkeep mcp` use (ADR 0040): none sets a secret or deletes anything. Only
+ * list_servers needs more, `node.manage`, which can also remove a server: it is left out.
+ */
+const ASSISTANT: ReadonlySet<Permission> = new Set<Permission>([
+  'environment.read',
+  'deploy.run',
+  'project.read',
+  'organization.read',
+]);
 
 /** Chooses what a new API token may do. Nothing is granted until it is ticked. */
 @Component({
   selector: 'sk-token-scope-picker',
   imports: [T, ...SELECT_PARTS],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  // The space of the form's other fields: they are its siblings, not this component's.
+  host: { class: 'block space-y-5' },
   template: `
     <div>
       <label for="token-organization">{{ 'Access' | t }}</label>
@@ -119,12 +146,39 @@ const PERMISSIONS: readonly { permission: Permission; level: Level; label: strin
       }
       <fieldset class="min-w-0">
         <legend>{{ 'Permissions' | t }}</legend>
-        <p class="hint">
+        <p class="hint mb-2">
           {{
             'What is offered depends on the choice above: deploying and secrets need an environment. A token can never do more than you can.'
               | t
           }}
         </p>
+        @if (environmentId()) {
+          <div class="mb-3">
+            <button
+              id="token-assistant"
+              class="btn btn-sm"
+              type="button"
+              aria-describedby="token-assistant-selected"
+              (click)="selectForAssistant()"
+            >
+              {{ 'Select what an AI assistant needs' | t }}
+            </button>
+            <!-- Always there, so that a screen reader hears it change. -->
+            <p id="token-assistant-selected" class="hint" role="status">
+              @if (forAssistant()) {
+                {{
+                  'Selected. For an assistant that only reads, clear “Change applications and deploy them”.'
+                    | t
+                }}
+              } @else if (tiedAway()) {
+                {{
+                  'Tied to its project, a token cannot read the repositories your organization connected: an assistant then deploys only what runs an image, or exists already.'
+                    | t
+                }}
+              }
+            </p>
+          </div>
+        }
         @for (item of available(); track item.permission) {
           <!-- 24 px from one box to the next: each is its own target. -->
           <div class="flex items-start gap-2.5 py-[3px]">
@@ -140,10 +194,33 @@ const PERMISSIONS: readonly { permission: Permission; level: Level; label: strin
             }}</label>
           </div>
         }
-        <!-- A token works at one level: what the others offer, and the choice above that gives it. -->
+        @if (above().length) {
+          <div class="mt-3" id="token-above" role="group" aria-labelledby="token-above-title">
+            <p id="token-above-title" class="hint mt-0">
+              {{ 'To deploy from a connected repository, or for an AI assistant, add:' | t }}
+            </p>
+            @for (item of above(); track item.permission) {
+              <div class="flex items-start gap-2.5 py-[3px]">
+                <input
+                  class="check"
+                  type="checkbox"
+                  [id]="'token-permission-' + item.permission"
+                  [checked]="ticked().has(item.permission)"
+                  (change)="toggle(item.permission)"
+                />
+                <label class="check-label mb-0" [for]="'token-permission-' + item.permission">{{
+                  item.label | t
+                }}</label>
+              </div>
+            }
+          </div>
+        }
+        <!-- What the other levels offer, and the choice above that gives it. -->
         @if (elsewhere().length) {
           <div class="mt-3 rounded-lg border border-line px-3 py-2.5" id="token-elsewhere">
-            <p class="hint mt-0">{{ 'A token works at one level. Other levels offer:' | t }}</p>
+            <p class="hint mt-0">
+              {{ 'A token changes things at one level. Other levels offer:' | t }}
+            </p>
             <ul class="m-0 mt-1.5 flex list-none flex-col gap-1.5 p-0 text-[12.5px]">
               @for (group of elsewhere(); track group.level) {
                 <li>
@@ -160,25 +237,27 @@ const PERMISSIONS: readonly { permission: Permission; level: Level; label: strin
         }
       </fieldset>
       @if (projectId()) {
-        <div class="flex items-start gap-2.5 py-[3px]">
-          <input
-            id="token-bound"
-            class="check"
-            type="checkbox"
-            aria-describedby="token-bound-hint"
-            [checked]="bound()"
-            (change)="bound.set(!bound())"
-          />
-          <label class="check-label mb-0" for="token-bound">{{
-            'Tie this token to the project' | t
-          }}</label>
+        <div>
+          <div class="flex items-start gap-2.5 py-[3px]">
+            <input
+              id="token-bound"
+              class="check"
+              type="checkbox"
+              aria-describedby="token-bound-hint"
+              [checked]="bound()"
+              (change)="bound.set(!bound())"
+            />
+            <label class="check-label mb-0" for="token-bound">{{
+              'Tie this token to the project' | t
+            }}</label>
+          </div>
+          <p id="token-bound-hint" class="hint">
+            {{
+              "Project administrators can then see and revoke it, and it is deleted with the project. You need to manage the project's members to do this."
+                | t
+            }}
+          </p>
         </div>
-        <p id="token-bound-hint" class="hint">
-          {{
-            "Project administrators can then see and revoke it, and it is deleted with the project. You need to manage the project's members to do this."
-              | t
-          }}
-        </p>
       }
     } @else {
       <p class="text-sm">{{ 'This token can only read your account profile.' | t }}</p>
@@ -210,6 +289,15 @@ export class TokenScopePicker {
     PERMISSIONS.filter((item) => item.level === this.level()),
   );
   /**
+   * Only for an environment, where the work is. A token tied to its project stays inside it: the API
+   * refuses it any reading of the organization.
+   */
+  protected readonly above = computed(() =>
+    this.level() === 'environment'
+      ? ABOVE.filter((item) => !(this.bound() && item.level === 'organization'))
+      : [],
+  );
+  /**
    * What the other levels would offer, and the choice above that leads there: a token made for a
    * project shows that deploying needs an environment instead (one tester missed it).
    */
@@ -217,21 +305,37 @@ export class TokenScopePicker {
     LEVELS.filter((level) => level !== this.level()).map((level) => ({
       level,
       how: LEVEL_CHOICE[level],
-      items: PERMISSIONS.filter((item) => item.level === level),
+      items: PERMISSIONS.filter(
+        (item) =>
+          item.level === level &&
+          !this.above().some((offered) => offered.permission === item.permission),
+      ),
     })),
+  );
+  /** Whether the token would hold exactly what an assistant needs; tied to its project, it cannot. */
+  protected readonly forAssistant = computed(
+    () =>
+      !this.bound() &&
+      this.ticked().size === ASSISTANT.size &&
+      [...this.ticked()].every((permission) => ASSISTANT.has(permission)),
+  );
+  /** Tying the token took away a reading that was chosen: it is said, since its box is gone too. */
+  protected readonly tiedAway = computed(
+    () => this.bound() && this.ticked().has('organization.read'),
   );
   private readonly grant = computed((): TokenGrant => {
     const organizationId = this.organizationId();
     if (!organizationId) return PROFILE_ONLY;
     const projectId = this.projectId();
     const environmentId = this.environmentId();
-    const scopes = this.available()
+    // Each permission names the resource of its own level, and nothing below it.
+    const scopes = [...this.available(), ...this.above()]
       .filter((item) => this.ticked().has(item.permission))
-      .map(({ permission }): Scope => ({
+      .map(({ permission, level }): Scope => ({
         permission,
         organizationId,
-        ...(projectId ? { projectId } : {}),
-        ...(environmentId ? { environmentId } : {}),
+        ...(projectId && level !== 'organization' ? { projectId } : {}),
+        ...(environmentId && level === 'environment' ? { environmentId } : {}),
       }));
     return {
       scopes,
@@ -306,6 +410,11 @@ export class TokenScopePicker {
       if (!next.delete(permission)) next.add(permission);
       return next;
     });
+  }
+
+  /** In place of what was ticked: a token made for an assistant holds nothing it does not use. */
+  protected selectForAssistant(): void {
+    this.ticked.set(new Set(ASSISTANT));
   }
 
   private clearProject(): void {

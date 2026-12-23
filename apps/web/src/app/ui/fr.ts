@@ -410,6 +410,13 @@ export const FR: Readonly<Record<string, string>> = {
     "La base telle qu'elle était n'est pas revenue non plus",
   'What its restore in place replaced stays on a detached volume. The page of its environment lists it until someone deletes it.':
     "Ce que sa restauration en place a remplacé reste sur un volume détaché. La page de son environnement le liste jusqu'à ce que quelqu'un le supprime.",
+  'Select what an AI assistant needs': "Cocher ce qu'il faut à un assistant IA",
+  'Tied to its project, a token cannot read the repositories your organization connected: an assistant then deploys only what runs an image, or exists already.':
+    'Lié à son projet, un jeton ne peut pas lire les dépôts que votre organisation a connectés : un assistant ne déploie alors que ce qui lance une image, ou qui existe déjà.',
+  'Your role does not allow one of these permissions there. Clear those that change something, or ask an administrator.':
+    'Votre rôle ne permet pas ici une de ces permissions. Décochez celles qui modifient quelque chose, ou demandez à un administrateur.',
+  'Selected. For an assistant that only reads, clear “Change applications and deploy them”.':
+    "C'est coché. Pour un assistant qui ne fait que lire, décochez « Modifier les applications et les déployer ».",
   'See it there': "L'y voir",
   'The backup is restored on another server, then the database starts there.':
     'La sauvegarde est restaurée sur un autre serveur, puis la base y démarre.',
@@ -677,6 +684,12 @@ export const FR: Readonly<Record<string, string>> = {
   'A setup was previously started. Starting again replaces that setup key.':
     'Une configuration a déjà été commencée. La recommencer remplace sa clé de configuration.',
   'API token': "jeton d'API",
+  'assistant (MCP)': 'assistant (MCP)',
+  'command line': 'ligne de commande',
+  'An assistant, through the MCP server of the command line. The program says so itself.':
+    "Un assistant, par le serveur MCP de la ligne de commande. C'est le programme qui le dit.",
+  'The command line. The program says so itself.':
+    "La ligne de commande. C'est le programme qui le dit.",
   'API token details and confirmation': "Détails du jeton d'API et confirmation",
   'API token list': "Liste des jetons d'API",
   'API tokens': 'Jetons API',
@@ -2260,8 +2273,10 @@ export const FR: Readonly<Record<string, string>> = {
   'with a build': 'avec un build',
   'you@company.com': 'vous@entreprise.fr',
   '{date} · version {n}': '{date} · version {n}',
-  '{live} live · {failed} failed · {cancelled} cancelled':
-    '{live} en ligne · {failed} échecs · {cancelled} annulés',
+  '{live} live · {failed} failed · {cancelled}':
+    '{live} en ligne · {failed} en échec · {cancelled}',
+  '1 cancelled': '{n} annulé',
+  '{n} cancelled': '{n} annulés',
   '{name} down': '{name} hors service',
   '{name} no heartbeat for {s} s': '{name} sans heartbeat depuis {s} s',
   '{name} stops working immediately.': '{name} cesse de fonctionner immédiatement.',
@@ -2300,6 +2315,8 @@ export const FR: Readonly<Record<string, string>> = {
   '{n} servers enrolled, {ready} ready.': '{n} serveurs inscrits, {ready} prêts.',
   '{n} suspect': '{n} suspect',
   '{applications} in {environments}': '{applications} dans {environments}',
+  '{running} of at least {n} replica running': '{running} sur au moins {n} réplique en marche',
+  '{running} of at least {n} replicas running': '{running} sur au moins {n} répliques en marche',
   '{running} of {n} replica running': '{running} sur {n} réplique en marche',
   '{running} of {n} replicas running': '{running} sur {n} répliques en marche',
   'A name has at most 64 characters, and no control character.':
@@ -2975,8 +2992,13 @@ export const FR: Readonly<Record<string, string>> = {
   'Remove it from their configuration and deploy them, or stop them, then delete it.':
     'Retirez-la de leur configuration et déployez-les, ou arrêtez-les, puis supprimez-la.',
   'last deployment: {state}': 'dernier déploiement : {state}',
-  'A token works at one level. Other levels offer:':
-    'Un jeton agit à un seul niveau. Les autres niveaux offrent :',
+  'A token changes things at one level. Other levels offer:':
+    "Un jeton ne modifie qu'à un seul niveau. Les autres niveaux offrent :",
+  'To deploy from a connected repository, or for an AI assistant, add:':
+    'Pour déployer un dépôt connecté, ou pour un assistant IA, ajoutez :',
+  'Read its project': 'Lire son projet',
+  'Read the organization, with the repositories it connected':
+    "Lire l'organisation, avec les dépôts qu'elle a connectés",
   'With All projects:': 'Avec « Tous les projets » :',
   'With a project and All environments:': 'Avec un projet et « Tous les environnements » :',
   'With an environment:': 'Avec un environnement :',

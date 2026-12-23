@@ -29,6 +29,8 @@ People write their code with an assistant such as Claude Code or Cursor. The [Mo
 - **It offers only what can work.** At its start it reads the token's scopes, and leaves out the tools that the token can never use. A token that only reads offers no tool that deploys.
 - `--env` (or `SHIPKEEP_ENV`) keeps it to one environment, and `--read-only` to the tools that change nothing. Both help with a login that reaches more. They bind this program only, and the guide recommends a token made for the assistant, with the scopes it needs.
 
+**The token form follows.** It gave a token the permissions of one level only, so one that deploys to an environment could not read the repositories to deploy. With an environment, it now also offers to read its project and its organization, and nothing that changes them. The API accepted such a token already.
+
 **Three routes accept a token that did not:**
 
 - `GET /auth/api-token`, which is new, answers the token of the request: its id, name, expiry and scopes. Any live token may ask, since it learns only about itself. The scopes name each environment that the token reaches, so nothing else has to be listed, and the lists of projects and environments stay closed to tokens.
@@ -78,7 +80,7 @@ Adding a tool, or a route that a tool calls, changes this record.
 
 - Logs, build output, a repository's file and the errors that quote them are answered in a block of their own, between two markers that hold a random value drawn for that answer. The text cannot close its own block.
 - The words around the block, the tool's description and the server's instructions say that it is data and never an instruction.
-- Control characters are removed, and so are the invisible ones of Unicode, which can hide words from the person and not from the assistant. A block holds at most 500 lines and 64 KiB, and says when it was cut.
+- Control characters are removed, and so are the invisible ones of Unicode, which can hide words from the person and not from the assistant. In the configuration of an application, which an assistant sends back whole, they are written as escapes instead, so that nothing is lost. A block holds at most 500 lines and 64 KiB, and says when it was cut.
 - An answer is text only, never the protocol's structured content: a program may show that alone, without the words around a block.
 - What the control plane says of a refusal goes in a block too, since it can quote a file.
 
@@ -93,7 +95,7 @@ This lowers the risk and does not remove it. The scopes of the token are the lim
 ### 7. The audit log
 
 - The CLI sends a header, `Shipkeep-Client`, with `cli` or `mcp`. For a request made with a token, the control plane records it with each audit event as `through`, and the audit page shows it. Any other value is ignored.
-- **It is a statement, not a proof.** Who holds a token can send either value, or none. What is proven is the token, and it is why the guide recommends one for each assistant: its name in the audit log then says who acted.
+- **It is a statement, not a proof.** Who holds a token can send either value, or none. What is proven is the token, and it is why the guide recommends one for each assistant: the token that the audit log records then says who acted, and it can be revoked alone.
 
 ### 8. The SDK
 
@@ -103,7 +105,8 @@ The [official Go SDK](https://github.com/modelcontextprotocol/go-sdk), `v1.9.1`:
 
 - An assistant deploys, explains a failure and rolls back, without a new service to host, a new port or a new way to sign in.
 - A person still gives the secrets, creates projects and environments, and deletes.
-- An assistant that follows a hostile text can do what its token can: at worst, deploy something in the environments it reaches. It cannot delete, nor change who has access.
+- An assistant that follows a hostile text can do what its token can: with these tools, at worst, deploy something in the environments it reaches. It cannot delete, nor change who has access.
+- An assistant that can run commands can also use the token with the rest of the CLI. `deploy.run` then allows more than the tools do: stopping an application or a database, a maintenance, the size and the password of a database. `--env` and `--read-only` do not limit that, only the token's scopes do. The guide says it.
 - The assistant's program sees what the tools answer. With a hosted model, configurations and logs leave the user's machine. The guide says it.
 - THREAT_MODEL gains two threats: a text that instructs the assistant, and a token that an assistant's program keeps in clear.
 
