@@ -210,8 +210,9 @@ func (a *App) showLogs(
 	if !*flags.follow {
 		return nil
 	}
-	if len(latest.Lines) > 0 {
-		// The lines before those asked for are not new.
+	printer.first = start
+	if len(latest.Lines) == *flags.lines {
+		// The lines before those asked for are not new. With fewer, none was left out.
 		printer.first = latest.Lines[0].Time
 	}
 
@@ -251,7 +252,7 @@ type logPrinter struct {
 	origin func(logLine) string
 	// seen has the time of each line printed lately, by what makes it the same line.
 	seen map[string]string
-	// first is the time of the first line shown, and newest of the last; empty before any.
+	// first is the time before which a follow shows nothing, and newest of the last line shown.
 	first, newest string
 	// gap is the start of the unkept lines already told.
 	gap string

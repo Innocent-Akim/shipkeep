@@ -127,6 +127,20 @@ func TestFollowedLogsPrintEachLineOnce(t *testing.T) {
 	}
 }
 
+func TestFollowedLogsShowALateLineOlderThanTheFirst(t *testing.T) {
+	t.Parallel()
+	now := time.Now().UTC().Truncate(time.Second)
+	at := func(ms int) string { return now.Add(time.Duration(ms) * time.Millisecond).Format(logsTime) }
+	// Fewer lines than asked for: nothing was left out, so an older line is a late one.
+	h, _, ctx := logsServer(t, logsOf(aLine(at(0), "one")), logsOf(aLine(at(-1000), "late"), aLine(at(0), "one")))
+	if code := h.app.Run(ctx, logsArgs("--follow", "--lines", "2")); code != 0 {
+		t.Fatalf("exit %d after Ctrl+C: %s", code, h.err)
+	}
+	if out := h.out.String(); strings.Count(out, "\n") != 2 || !strings.Contains(out, "late") {
+		t.Fatalf("stdout = %q", out)
+	}
+}
+
 func TestLogsReadAPageOfTheLongestLines(t *testing.T) {
 	t.Parallel()
 	// 16 KiB is the longest line kept, and 500 the most of one answer: 8 MiB.
