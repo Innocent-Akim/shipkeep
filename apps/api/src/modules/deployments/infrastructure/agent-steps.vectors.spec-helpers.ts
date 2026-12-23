@@ -14,6 +14,7 @@ import { dockerVolumeName, releaseVolumes, type StoredVolume } from '../domain/v
 
 import { agentAction } from './agent-steps';
 
+const ROUTE = { hosts: ['api.acme.example.com'], tls: 'auto' } as const;
 const CONFIG: ShipkeepConfig = {
   version: 1,
   name: 'billing-api',
@@ -33,8 +34,10 @@ const CONFIG: ShipkeepConfig = {
  * containers mount a volume (ADR 0038).
  */
 export function plannedActions(
-  options: { routed?: boolean; recreate?: boolean } = {},
+  options: { routed?: boolean; recreate?: boolean; port?: boolean } = {},
 ): ActionRequest['action'][] {
+  // Without a health check, the port is waited for (ADR 0039, section 4).
+  const config = options.port ? { ...CONFIG, run: { port: 3000 } } : CONFIG;
   // On a routed network (ADR 0034): the environment's zone, and the replica's address in its /27.
   const application = {
     id: '0190f5a8-7b1c-7e2d-8f3a-0123456789ab',
@@ -65,6 +68,7 @@ export function plannedActions(
       nodeId: '0190f5a8-7b1c-7e2d-8f3a-00000000000b',
       container: containerName(application, 1, 0),
       port: 3000,
+      route: ROUTE,
     },
   ];
   const allocations = [
@@ -73,6 +77,7 @@ export function plannedActions(
       nodeId: node,
       container: containerName(application, 2, 0),
       port: 3000,
+      route: ROUTE,
       ...(options.routed
         ? { routed: { subnet: '10.216.8.0/27', address: '10.216.8.2', named: true } }
         : {}),
@@ -90,15 +95,14 @@ export function plannedActions(
         image: 'ghcr.io/acme/billing:1.4.2',
         commitSha: null,
         pinnedImage: `ghcr.io/acme/billing@sha256:${'c'.repeat(64)}`,
-        config: { ...CONFIG, ...(options.recreate ? { volumes } : {}) },
+        config: { ...config, ...(options.recreate ? { volumes } : {}) },
       },
       allocations,
       previous,
-      previousHosts: ['api.acme.example.com'],
       serving: previous,
-      servingHealth: healthPlan(CONFIG),
+      servingHealth: healthPlan(config, true),
       volumes: options.recreate
-        ? releaseVolumes({ ...CONFIG, volumes }, stored, allocations[0]?.nodeId)
+        ? releaseVolumes({ ...config, volumes }, stored, allocations[0]?.nodeId)
         : [],
       steps,
     };
@@ -160,6 +164,7 @@ export function maintenanceActions(): ActionRequest['action'][] {
       nodeId: '0190f5a8-7b1c-7e2d-8f3a-00000000000a',
       container: containerName(application, 2, 0),
       port: 3000,
+      route: ROUTE,
     },
   ];
   const sent: PipelineStep[] = [];
@@ -201,7 +206,6 @@ export function maintenanceActions(): ActionRequest['action'][] {
         },
         allocations: [],
         previous: serving,
-        previousHosts: ['api.acme.example.com'],
         serving,
         servingHealth: null,
         volumes: [],

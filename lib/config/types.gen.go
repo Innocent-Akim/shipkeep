@@ -94,6 +94,9 @@ type Duration string
 // Environment variable name.
 type EnvName string
 
+// What a new replica must answer before it gets traffic. Without it, an
+// application with a domain waits for run.port to open, at most 2 minutes, and one
+// without a domain waits for nothing.
 type Healthcheck struct {
 	// HealthyThreshold corresponds to the JSON schema field "healthy_threshold".
 	HealthyThreshold *int `json:"healthy_threshold,omitempty,omitzero" yaml:"healthy_threshold,omitempty" mapstructure:"healthy_threshold,omitempty"`
@@ -101,8 +104,9 @@ type Healthcheck struct {
 	// Interval corresponds to the JSON schema field "interval".
 	Interval *Duration `json:"interval,omitempty,omitzero" yaml:"interval,omitempty" mapstructure:"interval,omitempty"`
 
-	// HTTP GET path; 2xx and 3xx are healthy. No space, # or backslash.
-	Path string `json:"path" yaml:"path" mapstructure:"path"`
+	// HTTP GET path; 2xx and 3xx are healthy. No space, # or backslash. Without it,
+	// the check is that run.port opens.
+	Path *string `json:"path,omitempty,omitzero" yaml:"path,omitempty" mapstructure:"path,omitempty"`
 
 	// StartPeriod corresponds to the JSON schema field "start_period".
 	StartPeriod *Duration `json:"start_period,omitempty,omitzero" yaml:"start_period,omitempty" mapstructure:"start_period,omitempty"`
@@ -157,10 +161,12 @@ type Release struct {
 // Name of a volume, database or node.
 type ResourceName string
 
-// Limits of each container. cpu and memory are also what placement reserves on the
-// node; disk bounds what the container writes to its own filesystem (its writable
-// layer), measured by the agent, which stops a container above it (ADR 0022). A
-// limit left out is 1 CPU, 512Mi of memory, or 1Gi of disk.
+// Limits of each container. Placement keeps the memory and a quarter of the cpu
+// free for it on the node, so containers that are busy together share the CPU; a
+// cpu above what the node has is refused (ADR 0041). disk bounds what the
+// container writes to its own filesystem (its writable layer), measured by the
+// agent, which stops a container above it (ADR 0022). A limit left out is 1 CPU,
+// 512Mi of memory, or 1Gi of disk.
 type Resources struct {
 	// Cpu corresponds to the JSON schema field "cpu".
 	Cpu *Cpu `json:"cpu,omitempty,omitzero" yaml:"cpu,omitempty" mapstructure:"cpu,omitempty"`
@@ -220,6 +226,12 @@ type Secrets []EnvName
 // its repository (SPEC section 2). Unknown keys are errors. Secrets are referenced
 // by name only.
 type ShipkeepConfig struct {
+	// Gives the application an address on each server that runs it, without a DNS
+	// record of its own (ADR 0039), false by default. HTTPS under the server's domain
+	// for applications. On a server without one, and without domains here, a test
+	// address in plain HTTP. The application's page shows it.
+	AutoDomain *bool `json:"auto_domain,omitempty,omitzero" yaml:"auto_domain,omitempty" mapstructure:"auto_domain,omitempty"`
+
 	// Build corresponds to the JSON schema field "build".
 	Build *Build `json:"build,omitempty,omitzero" yaml:"build,omitempty" mapstructure:"build,omitempty"`
 

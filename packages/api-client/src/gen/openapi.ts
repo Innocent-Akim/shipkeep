@@ -100,6 +100,22 @@ export type paths = {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/v1/auth/api-token": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get: operations["getCurrentApiToken"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/v1/auth/confirmations": {
         readonly parameters: {
             readonly query?: never;
@@ -1000,6 +1016,38 @@ export type paths = {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/v1/organizations/{organizationId}/nodes/{nodeId}/application-domain": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        readonly post: operations["setNodeApplicationDomain"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/v1/organizations/{organizationId}/nodes/{nodeId}/application-domain/check": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        readonly post: operations["checkNodeApplicationDomain"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/v1/organizations/{organizationId}/nodes/{nodeId}/metrics": {
         readonly parameters: {
             readonly query?: never;
@@ -1072,6 +1120,22 @@ export type paths = {
             readonly cookie?: never;
         };
         readonly get: operations["listNodeReplicas"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/v1/organizations/{organizationId}/nodes/{nodeId}/suggested-addresses": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get: operations["suggestedAddresses"];
         readonly put?: never;
         readonly post?: never;
         readonly delete?: never;
@@ -1586,6 +1650,22 @@ export type paths = {
         readonly get?: never;
         readonly put?: never;
         readonly post: operations["changeRepositoryConfig"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/v1/organizations/{organizationId}/projects/{projectId}/environments/{environmentId}/applications/{applicationId}/repository-config/creation": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get: operations["getPendingConfigFile"];
+        readonly put?: never;
+        readonly post: operations["writePendingConfigFile"];
         readonly delete?: never;
         readonly options?: never;
         readonly head?: never;
@@ -2312,6 +2392,38 @@ export type paths = {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/v1/organizations/{organizationId}/repository-applications": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        readonly post: operations["launchApplication"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/v1/organizations/{organizationId}/repository-proposals": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        readonly post: operations["proposeFromRepository"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/v1/organizations/{organizationId}/settings": {
         readonly parameters: {
             readonly query?: never;
@@ -2491,7 +2603,7 @@ export type components = {
              */
             readonly outcome: "in_progress" | "succeeded" | "refused" | "failed" | "expired" | "cancelled" | "compensated";
             /** @enum {string|null} */
-            readonly reason: "malformed_request" | "unsupported_action" | "stale_lease_epoch" | "invalid_input" | "idempotency_conflict" | "deadline_exceeded" | "action_failed" | "registry_denied" | "image_not_found" | "registry_unreachable" | "registry_untrusted" | "disk_full" | "image_volume_undeclared" | "egress_unguarded" | "container_name_taken" | "volume_in_use" | "volume_missing" | "upgrade_dev_build" | "upgrade_not_newer" | "upgrade_unit_outdated" | "upgrade_unverified" | "upgrade_unavailable" | "upgrade_in_progress" | "control_plane_elsewhere" | "control_plane_by_hand" | "control_plane_invalid_bundle" | "control_plane_not_running" | "control_plane_same_release" | "control_plane_files_changed" | "control_plane_pull_failed" | "control_plane_older_release" | "control_plane_no_room" | "control_plane_postgres_major" | "control_plane_other_files" | "control_plane_copy_failed" | "control_plane_migration_failed" | "control_plane_check_failed" | "control_plane_start_failed" | "control_plane_interrupted" | "control_plane_failed" | "control_plane_answer" | "build_failed" | "build_timeout" | "builder_unavailable" | "database_not_ready" | "database_missing" | "database_denied" | "copy_running" | "dump_failed" | "dump_view_broken" | "dump_collection_renamed" | "dump_outlived_changes" | "copy_interrupted" | "storage_refused" | "storage_full" | "storage_unreachable" | "storage_untrusted" | "storage_address_refused" | "transfer_unsigned" | "transfer_refused" | "archive_too_large" | "restore_failed" | "out_of_memory" | "restore_denied" | "restore_no_room" | "database_not_empty" | "archive_missing" | "archive_replaced" | "archive_damaged" | "volume_changed" | "volume_unsupported" | "volume_not_empty" | "archive_unsafe" | "pause_failed" | "pause_too_long" | "scratch_refused" | "command_not_found" | "command_not_executable" | "health_exited" | "health_refused" | "health_timeout" | "health_not_found" | "health_client_error" | "health_server_error" | "health_no_port" | "health_unsteady" | "unknown" | null;
+            readonly reason: "malformed_request" | "unsupported_action" | "stale_lease_epoch" | "invalid_input" | "idempotency_conflict" | "deadline_exceeded" | "action_failed" | "registry_denied" | "image_not_found" | "registry_unreachable" | "registry_untrusted" | "disk_full" | "image_volume_undeclared" | "egress_unguarded" | "container_name_taken" | "volume_in_use" | "volume_missing" | "upgrade_dev_build" | "upgrade_not_newer" | "upgrade_unit_outdated" | "upgrade_unverified" | "upgrade_unavailable" | "upgrade_in_progress" | "control_plane_elsewhere" | "control_plane_by_hand" | "control_plane_invalid_bundle" | "control_plane_not_running" | "control_plane_same_release" | "control_plane_files_changed" | "control_plane_pull_failed" | "control_plane_older_release" | "control_plane_no_room" | "control_plane_postgres_major" | "control_plane_other_files" | "control_plane_copy_failed" | "control_plane_migration_failed" | "control_plane_check_failed" | "control_plane_start_failed" | "control_plane_interrupted" | "control_plane_failed" | "control_plane_answer" | "build_failed" | "build_timeout" | "builder_unavailable" | "database_not_ready" | "database_missing" | "database_denied" | "copy_running" | "dump_failed" | "dump_view_broken" | "dump_collection_renamed" | "dump_outlived_changes" | "copy_interrupted" | "storage_refused" | "storage_full" | "storage_unreachable" | "storage_untrusted" | "storage_address_refused" | "transfer_unsigned" | "transfer_refused" | "archive_too_large" | "restore_failed" | "out_of_memory" | "restore_denied" | "restore_no_room" | "database_not_empty" | "archive_missing" | "archive_replaced" | "archive_damaged" | "volume_changed" | "volume_unsupported" | "volume_not_empty" | "archive_unsafe" | "pause_failed" | "pause_too_long" | "scratch_refused" | "command_not_found" | "command_not_executable" | "health_exited" | "health_refused" | "health_refused_80" | "health_refused_3000" | "health_refused_4000" | "health_refused_4321" | "health_refused_5000" | "health_refused_8000" | "health_refused_8080" | "health_refused_8888" | "health_timeout" | "health_not_found" | "health_client_error" | "health_server_error" | "health_no_port" | "health_unsteady" | "unknown" | null;
             readonly result: components["schemas"]["AgentActionResultDto"] | null;
             /** @enum {string} */
             readonly state: "queued" | "pending" | "running" | "succeeded" | "failed" | "cancelled" | "compensating" | "compensated" | "expired";
@@ -2543,7 +2655,7 @@ export type components = {
              * @description Why the agent refused or failed the upgrade, when `reason` is `action_failed`.
              * @enum {string|null}
              */
-            readonly actionReason: "malformed_request" | "unsupported_action" | "stale_lease_epoch" | "invalid_input" | "idempotency_conflict" | "deadline_exceeded" | "action_failed" | "registry_denied" | "image_not_found" | "registry_unreachable" | "registry_untrusted" | "disk_full" | "image_volume_undeclared" | "egress_unguarded" | "container_name_taken" | "volume_in_use" | "volume_missing" | "upgrade_dev_build" | "upgrade_not_newer" | "upgrade_unit_outdated" | "upgrade_unverified" | "upgrade_unavailable" | "upgrade_in_progress" | "control_plane_elsewhere" | "control_plane_by_hand" | "control_plane_invalid_bundle" | "control_plane_not_running" | "control_plane_same_release" | "control_plane_files_changed" | "control_plane_pull_failed" | "control_plane_older_release" | "control_plane_no_room" | "control_plane_postgres_major" | "control_plane_other_files" | "control_plane_copy_failed" | "control_plane_migration_failed" | "control_plane_check_failed" | "control_plane_start_failed" | "control_plane_interrupted" | "control_plane_failed" | "control_plane_answer" | "build_failed" | "build_timeout" | "builder_unavailable" | "database_not_ready" | "database_missing" | "database_denied" | "copy_running" | "dump_failed" | "dump_view_broken" | "dump_collection_renamed" | "dump_outlived_changes" | "copy_interrupted" | "storage_refused" | "storage_full" | "storage_unreachable" | "storage_untrusted" | "storage_address_refused" | "transfer_unsigned" | "transfer_refused" | "archive_too_large" | "restore_failed" | "out_of_memory" | "restore_denied" | "restore_no_room" | "database_not_empty" | "archive_missing" | "archive_replaced" | "archive_damaged" | "volume_changed" | "volume_unsupported" | "volume_not_empty" | "archive_unsafe" | "pause_failed" | "pause_too_long" | "scratch_refused" | "command_not_found" | "command_not_executable" | "health_exited" | "health_refused" | "health_timeout" | "health_not_found" | "health_client_error" | "health_server_error" | "health_no_port" | "health_unsteady" | "unknown" | null;
+            readonly actionReason: "malformed_request" | "unsupported_action" | "stale_lease_epoch" | "invalid_input" | "idempotency_conflict" | "deadline_exceeded" | "action_failed" | "registry_denied" | "image_not_found" | "registry_unreachable" | "registry_untrusted" | "disk_full" | "image_volume_undeclared" | "egress_unguarded" | "container_name_taken" | "volume_in_use" | "volume_missing" | "upgrade_dev_build" | "upgrade_not_newer" | "upgrade_unit_outdated" | "upgrade_unverified" | "upgrade_unavailable" | "upgrade_in_progress" | "control_plane_elsewhere" | "control_plane_by_hand" | "control_plane_invalid_bundle" | "control_plane_not_running" | "control_plane_same_release" | "control_plane_files_changed" | "control_plane_pull_failed" | "control_plane_older_release" | "control_plane_no_room" | "control_plane_postgres_major" | "control_plane_other_files" | "control_plane_copy_failed" | "control_plane_migration_failed" | "control_plane_check_failed" | "control_plane_start_failed" | "control_plane_interrupted" | "control_plane_failed" | "control_plane_answer" | "build_failed" | "build_timeout" | "builder_unavailable" | "database_not_ready" | "database_missing" | "database_denied" | "copy_running" | "dump_failed" | "dump_view_broken" | "dump_collection_renamed" | "dump_outlived_changes" | "copy_interrupted" | "storage_refused" | "storage_full" | "storage_unreachable" | "storage_untrusted" | "storage_address_refused" | "transfer_unsigned" | "transfer_refused" | "archive_too_large" | "restore_failed" | "out_of_memory" | "restore_denied" | "restore_no_room" | "database_not_empty" | "archive_missing" | "archive_replaced" | "archive_damaged" | "volume_changed" | "volume_unsupported" | "volume_not_empty" | "archive_unsafe" | "pause_failed" | "pause_too_long" | "scratch_refused" | "command_not_found" | "command_not_executable" | "health_exited" | "health_refused" | "health_refused_80" | "health_refused_3000" | "health_refused_4000" | "health_refused_4321" | "health_refused_5000" | "health_refused_8000" | "health_refused_8080" | "health_refused_8888" | "health_timeout" | "health_not_found" | "health_client_error" | "health_server_error" | "health_no_port" | "health_unsteady" | "unknown" | null;
             /**
              * Format: uuid
              * @description The server whose turn it was.
@@ -2677,6 +2789,8 @@ export type components = {
             /** @description `owner/name`, as GitHub names the repository. */
             readonly fullName: string;
             readonly installationId: number;
+            /** @description Null once the branch holds shipkeep.yml, as for an application created from it. */
+            readonly pendingFile: components["schemas"]["PendingConfigFileDto"] | null;
             readonly repositoryId: number;
         };
         readonly ApplicationRestoreDto: {
@@ -2746,11 +2860,26 @@ export type components = {
             };
             readonly targetId: string;
             readonly targetType: string;
+            /**
+             * @description For an API token: `cli` for the command line, `mcp` for an assistant through its MCP server. The program says it of itself, so it is not a proof.
+             * @enum {string|null}
+             */
+            readonly through: "cli" | "mcp" | null;
+            /** @description For an API token: its name and whose it is. Null once the token went with its account. */
+            readonly token: components["schemas"]["AuditTokenDto"] | null;
         };
         readonly AuditEventPageDto: {
             readonly items: readonly components["schemas"]["AuditEventDto"][];
             /** Format: uuid */
             readonly nextCursor: string | null;
+        };
+        readonly AuditTokenDto: {
+            readonly name: string;
+            /**
+             * Format: uuid
+             * @description The account that made it.
+             */
+            readonly userId: string;
         };
         readonly AuthOptionsDto: {
             /** @description Whether this installation sends email. Without it nobody signs up or asks for a reset link: its administrator creates accounts and resets passwords on the server (ADR 0020). */
@@ -2992,9 +3121,22 @@ export type components = {
             /** Format: uuid */
             readonly userId: string;
         };
+        readonly ChangePullRequestDto: {
+            readonly number: number;
+            /**
+             * @description closed: without being merged. What runs keeps running, and it can be opened again.
+             * @enum {string}
+             */
+            readonly state: "open" | "merged" | "closed";
+            readonly url: string;
+        };
         readonly CheckGithubInstallationDto: {
             /** @description The `installation_id` GitHub sent the browser back with: GitHub is asked for it. */
             readonly installationId: number;
+        };
+        readonly CheckNodeApplicationDomainDto: {
+            /** @description The domain to look up, saved or not, without the wildcard. */
+            readonly domain: string;
         };
         readonly ClonedEnvironmentDto: {
             /** @description The copied applications: not deployed, without domains. */
@@ -3114,7 +3256,7 @@ export type components = {
             /** Format: uuid */
             readonly id: string;
             /** @enum {string|null} */
-            readonly reason: "malformed_request" | "unsupported_action" | "stale_lease_epoch" | "invalid_input" | "idempotency_conflict" | "deadline_exceeded" | "action_failed" | "registry_denied" | "image_not_found" | "registry_unreachable" | "registry_untrusted" | "disk_full" | "image_volume_undeclared" | "egress_unguarded" | "container_name_taken" | "volume_in_use" | "volume_missing" | "upgrade_dev_build" | "upgrade_not_newer" | "upgrade_unit_outdated" | "upgrade_unverified" | "upgrade_unavailable" | "upgrade_in_progress" | "control_plane_elsewhere" | "control_plane_by_hand" | "control_plane_invalid_bundle" | "control_plane_not_running" | "control_plane_same_release" | "control_plane_files_changed" | "control_plane_pull_failed" | "control_plane_older_release" | "control_plane_no_room" | "control_plane_postgres_major" | "control_plane_other_files" | "control_plane_copy_failed" | "control_plane_migration_failed" | "control_plane_check_failed" | "control_plane_start_failed" | "control_plane_interrupted" | "control_plane_failed" | "control_plane_answer" | "build_failed" | "build_timeout" | "builder_unavailable" | "database_not_ready" | "database_missing" | "database_denied" | "copy_running" | "dump_failed" | "dump_view_broken" | "dump_collection_renamed" | "dump_outlived_changes" | "copy_interrupted" | "storage_refused" | "storage_full" | "storage_unreachable" | "storage_untrusted" | "storage_address_refused" | "transfer_unsigned" | "transfer_refused" | "archive_too_large" | "restore_failed" | "out_of_memory" | "restore_denied" | "restore_no_room" | "database_not_empty" | "archive_missing" | "archive_replaced" | "archive_damaged" | "volume_changed" | "volume_unsupported" | "volume_not_empty" | "archive_unsafe" | "pause_failed" | "pause_too_long" | "scratch_refused" | "command_not_found" | "command_not_executable" | "health_exited" | "health_refused" | "health_timeout" | "health_not_found" | "health_client_error" | "health_server_error" | "health_no_port" | "health_unsteady" | "unknown" | null;
+            readonly reason: "malformed_request" | "unsupported_action" | "stale_lease_epoch" | "invalid_input" | "idempotency_conflict" | "deadline_exceeded" | "action_failed" | "registry_denied" | "image_not_found" | "registry_unreachable" | "registry_untrusted" | "disk_full" | "image_volume_undeclared" | "egress_unguarded" | "container_name_taken" | "volume_in_use" | "volume_missing" | "upgrade_dev_build" | "upgrade_not_newer" | "upgrade_unit_outdated" | "upgrade_unverified" | "upgrade_unavailable" | "upgrade_in_progress" | "control_plane_elsewhere" | "control_plane_by_hand" | "control_plane_invalid_bundle" | "control_plane_not_running" | "control_plane_same_release" | "control_plane_files_changed" | "control_plane_pull_failed" | "control_plane_older_release" | "control_plane_no_room" | "control_plane_postgres_major" | "control_plane_other_files" | "control_plane_copy_failed" | "control_plane_migration_failed" | "control_plane_check_failed" | "control_plane_start_failed" | "control_plane_interrupted" | "control_plane_failed" | "control_plane_answer" | "build_failed" | "build_timeout" | "builder_unavailable" | "database_not_ready" | "database_missing" | "database_denied" | "copy_running" | "dump_failed" | "dump_view_broken" | "dump_collection_renamed" | "dump_outlived_changes" | "copy_interrupted" | "storage_refused" | "storage_full" | "storage_unreachable" | "storage_untrusted" | "storage_address_refused" | "transfer_unsigned" | "transfer_refused" | "archive_too_large" | "restore_failed" | "out_of_memory" | "restore_denied" | "restore_no_room" | "database_not_empty" | "archive_missing" | "archive_replaced" | "archive_damaged" | "volume_changed" | "volume_unsupported" | "volume_not_empty" | "archive_unsafe" | "pause_failed" | "pause_too_long" | "scratch_refused" | "command_not_found" | "command_not_executable" | "health_exited" | "health_refused" | "health_refused_80" | "health_refused_3000" | "health_refused_4000" | "health_refused_4321" | "health_refused_5000" | "health_refused_8000" | "health_refused_8080" | "health_refused_8888" | "health_timeout" | "health_not_found" | "health_client_error" | "health_server_error" | "health_no_port" | "health_unsteady" | "unknown" | null;
             /** Format: date-time */
             readonly requestedAt: string;
             /**
@@ -3497,9 +3639,13 @@ export type components = {
         readonly DomainDto: {
             /** @description Public addresses only. */
             readonly addresses: readonly string[];
+            /** @description An address that `auto_domain` gives the application on a server that runs it, and that its configuration does not list. */
+            readonly automatic: boolean;
             /** @description The certificate the servers running the application serve for the name: of the readings nodes reported in the last hour, the one that expires first. Null while none was read, for instance before the first certificate is issued. */
             readonly certificate: components["schemas"]["DomainCertificateDto"] | null;
             readonly hostname: string;
+            /** @description False for a test address, which is served in plain HTTP. */
+            readonly https: boolean;
             /**
              * @description Whether the answers reach a server running the application, compared with the public addresses administrators declared for its nodes. serving: every answer is such a server. partial: only some answers are. elsewhere: none is, or there is no record. not_running: no reachable server runs the application. unknown: the lookup failed, or a server running it has no declared address.
              * @enum {string}
@@ -3513,6 +3659,19 @@ export type components = {
         };
         readonly DomainListDto: {
             readonly items: readonly components["schemas"]["DomainDto"][];
+        };
+        readonly DomainRecordCheckDto: {
+            /** @description Its public addresses; private ones are left out. */
+            readonly addresses: readonly string[];
+            /** @description The random name that was looked up under the domain. */
+            readonly hostname: string;
+            /**
+             * @description Whether every answer, some or none is a public address declared for this server; unknown when the lookup failed or the server has no declared address.
+             * @enum {string}
+             */
+            readonly match: "serving" | "partial" | "elsewhere" | "unknown";
+            /** @enum {string} */
+            readonly status: "public" | "private" | "none" | "unknown";
         };
         readonly EmailDto: {
             /**
@@ -3679,6 +3838,52 @@ export type components = {
             /** @description Single-use enrollment secret, shown once. Give it to the agent through its join token file, never on a command line. */
             readonly token: string;
         };
+        readonly LaunchApplicationDto: {
+            /** @description The branch whose pushes the application follows; the repository's default when absent. */
+            readonly branch?: string;
+            /** @description The shipkeep.yml to write in that directory, as JSON (SPEC 2). Absent when it has one, which is used as it is. */
+            readonly config?: {
+                readonly [key: string]: unknown;
+            };
+            /** @description The directory of the application, from the root of the repository; empty for it. */
+            readonly directory?: string;
+            /**
+             * Format: uuid
+             * @description An environment of the existing project, or `newEnvironment`: exactly one of them.
+             */
+            readonly environmentId?: string;
+            /** @description An installation of the organization's GitHub App that reaches the repository. */
+            readonly installationId: number;
+            readonly newEnvironment?: components["schemas"]["NewEnvironmentDto"];
+            readonly newProject?: components["schemas"]["NewProjectDto"];
+            /**
+             * Format: uuid
+             * @description An existing project, or `newProject`: exactly one of them.
+             */
+            readonly projectId?: string;
+            /** @description GitHub's identifier of the repository. */
+            readonly repositoryId: number;
+            /** @description The values the environment does not have yet, among the secrets the configuration names. One it has is refused: it is changed on the environment. */
+            readonly secrets?: readonly components["schemas"]["LaunchSecretDto"][];
+        };
+        readonly LaunchedApplicationDto: {
+            /** @description `repository.pendingFile` says whether its shipkeep.yml is still being written, was refused, or is in a pull request. */
+            readonly application: components["schemas"]["ApplicationDto"];
+            /**
+             * Format: uuid
+             * @description Null while its shipkeep.yml is being written, and when it was refused: nothing is deployed before a commit holds it.
+             */
+            readonly deploymentId: string | null;
+            /** Format: uuid */
+            readonly environmentId: string;
+            /** Format: uuid */
+            readonly projectId: string;
+        };
+        readonly LaunchSecretDto: {
+            readonly name: string;
+            /** @description Never returned. */
+            readonly value: string;
+        };
         readonly LegalDocumentDto: {
             /** @enum {string} */
             readonly document: "terms" | "privacy" | "dpa";
@@ -3843,7 +4048,27 @@ export type components = {
             readonly id: string;
             readonly name: string;
         };
+        readonly NewEnvironmentDto: {
+            /**
+             * @description A push to the branch deploys. Otherwise the environment is protected: a push waits for an administrator.
+             * @default true
+             */
+            readonly deployEachPush: boolean;
+            readonly name: string;
+        };
+        readonly NewProjectDto: {
+            /**
+             * @description How Shipkeep writes to its repositories, this first shipkeep.yml included.
+             * @default pull_request
+             * @enum {string}
+             */
+            readonly gitWriteMode: "commit" | "pull_request";
+            readonly name: string;
+            readonly slug: string;
+        };
         readonly NodeDto: {
+            /** @description The domain its applications get an address under; null until set. */
+            readonly applicationDomain: string | null;
             /** Format: date-time */
             readonly createdAt: string;
             /** @description Sanitized host facts. */
@@ -3920,12 +4145,12 @@ export type components = {
         readonly NodeReplicaDto: {
             readonly application: components["schemas"]["NamedRefDto"];
             readonly container: string;
-            /** @description CPU reserved on the server, in millicores. */
+            /** @description CPU limit, in millicores. The server keeps a quarter of it for the replica. */
             readonly cpuMillis: number;
             readonly environment: components["schemas"]["NamedRefDto"];
             /** Format: uuid */
             readonly id: string;
-            /** @description Memory reserved on the server, in bytes. */
+            /** @description Memory limit, in bytes, which the server keeps for the replica. */
             readonly memoryBytes: number;
             /** Format: date-time */
             readonly observedAt: string | null;
@@ -4168,6 +4393,32 @@ export type components = {
             /** @description The line was longer than 16 KiB and was cut. */
             readonly truncated: boolean;
         };
+        readonly PendingConfigFileDto: {
+            /** @description The pull request that proposed it last. */
+            readonly pullRequestUrl: string | null;
+            /** @description Why it was refused: a stable code. */
+            readonly refusal: string | null;
+            /**
+             * @description writing: GitHub has not answered yet. refused: it was not written, and the application cannot be deployed until it is. proposed: it is in a pull request, whose commit is the one deployed; a push to the branch deploys nothing until it is merged.
+             * @enum {string}
+             */
+            readonly state: "writing" | "refused" | "proposed";
+        };
+        readonly PendingConfigFileViewDto: {
+            readonly branch: string;
+            readonly configPath: string;
+            /** @description The pull request that proposed it last, as GitHub has it now. */
+            readonly pullRequest: components["schemas"]["ChangePullRequestDto"] | null;
+            /** @description Why it was refused: a stable code. */
+            readonly refusal: string | null;
+            /**
+             * @description As in `repository.pendingFile` of the application.
+             * @enum {string}
+             */
+            readonly state: "writing" | "refused" | "proposed";
+            /** @description The file, to add by hand when GitHub does not take it from Shipkeep: pushed to the branch, it deploys. */
+            readonly text: string;
+        };
         readonly ProjectApiTokenDto: {
             /** Format: date-time */
             readonly createdAt: string;
@@ -4315,6 +4566,8 @@ export type components = {
             readonly token: string;
         };
         readonly ReleaseDto: {
+            /** @description The commit a Git application's configuration was read from; null for an image application. */
+            readonly commitSha: string | null;
             readonly config: {
                 readonly [key: string]: unknown;
             };
@@ -4397,6 +4650,16 @@ export type components = {
         readonly ReplicaListDto: {
             readonly items: readonly components["schemas"]["ReplicaDto"][];
         };
+        readonly RepositoryCandidateDto: {
+            /** @description It has a shipkeep.yml, which is used as it is. */
+            readonly configured: boolean;
+            /** @description From the root of the repository, empty for the root. */
+            readonly directory: string;
+            /** @description Its Dockerfiles, from its directory; 5 at most. */
+            readonly dockerfiles: readonly string[];
+            /** @description What it would be built as. */
+            readonly language: string | null;
+        };
         readonly RepositoryConfigChangeDto: {
             /** @description blobSha of the file the change was made against. Another one answers 409 config_file_changed. */
             readonly blobSha: string;
@@ -4462,6 +4725,74 @@ export type components = {
             readonly items: readonly components["schemas"]["RepositoryConnectionDto"][];
             /** @description True when the list stopped at 500. */
             readonly truncated: boolean;
+        };
+        readonly RepositoryProposalDto: {
+            /** @description Null when it has no Dockerfile and its language is not proposed yet. */
+            readonly build: components["schemas"]["RepositoryProposedBuildDto"] | null;
+            /** @description Nothing says how it starts: `run.command` is to be asked. */
+            readonly commandUnknown: boolean;
+            /** @description The shipkeep.yml proposed, as JSON (SPEC 2), without what is still to be asked. */
+            readonly config: {
+                readonly [key: string]: unknown;
+            };
+            /** @description Where its shipkeep.yml goes. */
+            readonly configPath: string;
+            /** @description The Dockerfiles to choose from, when none is the obvious one. */
+            readonly dockerfiles: readonly string[];
+            readonly language: string | null;
+            /** @description Names and paths that shipkeep.yml cannot hold. */
+            readonly leftOut: number;
+            readonly name: string;
+            /** @description One is proposed, several are a choice, none is a question. */
+            readonly ports: readonly number[];
+            /** @description Whether `env.PORT` goes with `run.port`. */
+            readonly portVariable: boolean;
+            /** @description The names in the example of its environment, never their values. */
+            readonly variables: readonly string[];
+            /** @description The paths its image keeps data at. */
+            readonly volumes: readonly string[];
+        };
+        readonly RepositoryProposalRequestDto: {
+            /** @description The repository's default branch when absent. */
+            readonly branch?: string;
+            /** @description The directory of the application, from the root of the repository; empty for it. */
+            readonly directory?: string;
+            /** @description One of the Dockerfiles of that directory, when it has several. */
+            readonly dockerfile?: string;
+            /** Format: uuid */
+            readonly environmentId?: string;
+            /** @description An installation of the organization's GitHub App that reaches the repository. */
+            readonly installationId: number;
+            /**
+             * Format: uuid
+             * @description Where the application will go: `deploy.run` is needed on the environment given with it, or `environment.create` in the project when it is given alone. Without both, `project.create` is.
+             */
+            readonly projectId?: string;
+            /** @description GitHub's identifier of the repository. */
+            readonly repositoryId: number;
+        };
+        readonly RepositoryProposalsDto: {
+            readonly branch: string;
+            /** @description At most 20, the nearest to the root first. */
+            readonly candidates: readonly components["schemas"]["RepositoryCandidateDto"][];
+            /** @description The head of the branch: everything was read at this commit. */
+            readonly commitSha: string;
+            /** @description A Compose file was seen, which nothing deploys yet. */
+            readonly compose: boolean;
+            /** @description Applications found beyond those. */
+            readonly leftOut: number;
+            /** @description For the directory asked for, or the only application. Null when there is a choice to make, nothing to propose, or a shipkeep.yml already. */
+            readonly proposal: components["schemas"]["RepositoryProposalDto"] | null;
+            /** @description `owner/name`. */
+            readonly repository: string;
+            /** @description False when the repository is too large to be listed: only its root was looked at. */
+            readonly whole: boolean;
+        };
+        readonly RepositoryProposedBuildDto: {
+            readonly context?: string;
+            readonly dockerfile?: string;
+            /** @enum {string} */
+            readonly type: "dockerfile" | "railpack";
         };
         readonly RequestAccountConfirmationDto: {
             /** @enum {string} */
@@ -4673,6 +5004,13 @@ export type components = {
             /** @description Restores one of its good backups into a scratch database every week, on the same server, to see that it comes back. It reads the whole archive from the bucket, which some storages charge for. Left out, it stays as it is: off for a new schedule. */
             readonly restoreTests?: boolean;
         };
+        readonly SetNodeApplicationDomainDto: {
+            /**
+             * @description The domain the applications of this server get an address under, without the wildcard. Null clears it.
+             * @example apps.example.com
+             */
+            readonly domain: string | null;
+        };
         readonly SetNodePublicAddressesDto: {
             /** @description The public IPv4 and IPv6 addresses of the node, replacing the current list. Each must be a bare, globally routable address; duplicates are merged and values stored canonical. An empty list clears them. */
             readonly publicAddresses: readonly string[];
@@ -4718,6 +5056,15 @@ export type components = {
              * @enum {string}
              */
             readonly owner: "user" | "organization";
+        };
+        readonly SuggestedAddressesDto: {
+            /** @description Public addresses to confirm; nothing is saved. */
+            readonly addresses: readonly string[];
+            /**
+             * @description Where they come from: the agent's connection, or the control plane's own name for the server that runs it. Null when there is nothing to suggest.
+             * @enum {string|null}
+             */
+            readonly source: "connection" | "control_plane" | null;
         };
         readonly TransferOwnershipDto: {
             /** Format: password */
@@ -4833,7 +5180,7 @@ export type components = {
              * @description Why it failed.
              * @enum {string|null}
              */
-            readonly reason: "malformed_request" | "unsupported_action" | "stale_lease_epoch" | "invalid_input" | "idempotency_conflict" | "deadline_exceeded" | "action_failed" | "registry_denied" | "image_not_found" | "registry_unreachable" | "registry_untrusted" | "disk_full" | "image_volume_undeclared" | "egress_unguarded" | "container_name_taken" | "volume_in_use" | "volume_missing" | "upgrade_dev_build" | "upgrade_not_newer" | "upgrade_unit_outdated" | "upgrade_unverified" | "upgrade_unavailable" | "upgrade_in_progress" | "control_plane_elsewhere" | "control_plane_by_hand" | "control_plane_invalid_bundle" | "control_plane_not_running" | "control_plane_same_release" | "control_plane_files_changed" | "control_plane_pull_failed" | "control_plane_older_release" | "control_plane_no_room" | "control_plane_postgres_major" | "control_plane_other_files" | "control_plane_copy_failed" | "control_plane_migration_failed" | "control_plane_check_failed" | "control_plane_start_failed" | "control_plane_interrupted" | "control_plane_failed" | "control_plane_answer" | "build_failed" | "build_timeout" | "builder_unavailable" | "database_not_ready" | "database_missing" | "database_denied" | "copy_running" | "dump_failed" | "dump_view_broken" | "dump_collection_renamed" | "dump_outlived_changes" | "copy_interrupted" | "storage_refused" | "storage_full" | "storage_unreachable" | "storage_untrusted" | "storage_address_refused" | "transfer_unsigned" | "transfer_refused" | "archive_too_large" | "restore_failed" | "out_of_memory" | "restore_denied" | "restore_no_room" | "database_not_empty" | "archive_missing" | "archive_replaced" | "archive_damaged" | "volume_changed" | "volume_unsupported" | "volume_not_empty" | "archive_unsafe" | "pause_failed" | "pause_too_long" | "scratch_refused" | "command_not_found" | "command_not_executable" | "health_exited" | "health_refused" | "health_timeout" | "health_not_found" | "health_client_error" | "health_server_error" | "health_no_port" | "health_unsteady" | "unknown" | null;
+            readonly reason: "malformed_request" | "unsupported_action" | "stale_lease_epoch" | "invalid_input" | "idempotency_conflict" | "deadline_exceeded" | "action_failed" | "registry_denied" | "image_not_found" | "registry_unreachable" | "registry_untrusted" | "disk_full" | "image_volume_undeclared" | "egress_unguarded" | "container_name_taken" | "volume_in_use" | "volume_missing" | "upgrade_dev_build" | "upgrade_not_newer" | "upgrade_unit_outdated" | "upgrade_unverified" | "upgrade_unavailable" | "upgrade_in_progress" | "control_plane_elsewhere" | "control_plane_by_hand" | "control_plane_invalid_bundle" | "control_plane_not_running" | "control_plane_same_release" | "control_plane_files_changed" | "control_plane_pull_failed" | "control_plane_older_release" | "control_plane_no_room" | "control_plane_postgres_major" | "control_plane_other_files" | "control_plane_copy_failed" | "control_plane_migration_failed" | "control_plane_check_failed" | "control_plane_start_failed" | "control_plane_interrupted" | "control_plane_failed" | "control_plane_answer" | "build_failed" | "build_timeout" | "builder_unavailable" | "database_not_ready" | "database_missing" | "database_denied" | "copy_running" | "dump_failed" | "dump_view_broken" | "dump_collection_renamed" | "dump_outlived_changes" | "copy_interrupted" | "storage_refused" | "storage_full" | "storage_unreachable" | "storage_untrusted" | "storage_address_refused" | "transfer_unsigned" | "transfer_refused" | "archive_too_large" | "restore_failed" | "out_of_memory" | "restore_denied" | "restore_no_room" | "database_not_empty" | "archive_missing" | "archive_replaced" | "archive_damaged" | "volume_changed" | "volume_unsupported" | "volume_not_empty" | "archive_unsafe" | "pause_failed" | "pause_too_long" | "scratch_refused" | "command_not_found" | "command_not_executable" | "health_exited" | "health_refused" | "health_refused_80" | "health_refused_3000" | "health_refused_4000" | "health_refused_4321" | "health_refused_5000" | "health_refused_8000" | "health_refused_8080" | "health_refused_8888" | "health_timeout" | "health_not_found" | "health_client_error" | "health_server_error" | "health_no_port" | "health_unsteady" | "unknown" | null;
             /**
              * @description `requested` until the server answers; `failed` can be asked again.
              * @enum {string}
@@ -5061,6 +5408,25 @@ export interface operations {
                 };
                 content: {
                     readonly "application/json": components["schemas"]["SessionDto"];
+                };
+            };
+        };
+    };
+    readonly getCurrentApiToken: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ApiTokenDto"];
                 };
             };
         };
@@ -6672,6 +7038,58 @@ export interface operations {
             };
         };
     };
+    readonly setNodeApplicationDomain: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly nodeId: string;
+                readonly organizationId: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["SetNodeApplicationDomainDto"];
+            };
+        };
+        readonly responses: {
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["NodeDto"];
+                };
+            };
+        };
+    };
+    readonly checkNodeApplicationDomain: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly nodeId: string;
+                readonly organizationId: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["CheckNodeApplicationDomainDto"];
+            };
+        };
+        readonly responses: {
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["DomainRecordCheckDto"];
+                };
+            };
+        };
+    };
     readonly nodeMetrics: {
         readonly parameters: {
             readonly query?: {
@@ -6803,6 +7221,28 @@ export interface operations {
                 };
                 content: {
                     readonly "application/json": components["schemas"]["NodeReplicaListDto"];
+                };
+            };
+        };
+    };
+    readonly suggestedAddresses: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly nodeId: string;
+                readonly organizationId: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["SuggestedAddressesDto"];
                 };
             };
         };
@@ -7796,6 +8236,57 @@ export interface operations {
                 };
                 content: {
                     readonly "application/json": components["schemas"]["WrittenConfigChangeDto"];
+                };
+            };
+        };
+    };
+    readonly getPendingConfigFile: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly applicationId: string;
+                readonly environmentId: string;
+                readonly organizationId: string;
+                readonly projectId: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["PendingConfigFileViewDto"];
+                };
+            };
+        };
+    };
+    readonly writePendingConfigFile: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: {
+                /** @description Lowercase UUIDv4/v7, bound to the shipkeep.yml it writes. A retry with the same key writes nothing again. */
+                readonly "Idempotency-Key"?: string;
+            };
+            readonly path: {
+                readonly applicationId: string;
+                readonly environmentId: string;
+                readonly organizationId: string;
+                readonly projectId: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            readonly 201: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["LaunchedApplicationDto"];
                 };
             };
         };
@@ -9157,6 +9648,60 @@ export interface operations {
                     readonly [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    readonly launchApplication: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: {
+                /** @description Lowercase UUIDv4/v7, bound to the shipkeep.yml it writes. A retry with the same key and body answers the application the first request created, and writes nothing again; the same key with another body is refused. */
+                readonly "Idempotency-Key"?: string;
+            };
+            readonly path: {
+                readonly organizationId: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["LaunchApplicationDto"];
+            };
+        };
+        readonly responses: {
+            readonly 201: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["LaunchedApplicationDto"];
+                };
+            };
+        };
+    };
+    readonly proposeFromRepository: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly organizationId: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["RepositoryProposalRequestDto"];
+            };
+        };
+        readonly responses: {
+            /** @description What the repository holds and, for one of its applications, the shipkeep.yml proposed. Nothing is written. */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["RepositoryProposalsDto"];
+                };
             };
         };
     };

@@ -3,7 +3,7 @@ title: First deployment
 description: Create a project and an environment, deploy a container image, give it a domain, and roll it back, from the web UI or the CLI.
 ---
 
-This page deploys a public container image, `nginx:1.27`, and gives it a domain with HTTPS. To build an application from a GitHub repository and deploy it on every push, see [Deploy from GitHub](/guides/deploy-from-github/): it starts from the project and the environment created below.
+This page deploys a public container image, `nginx:1.27`, and gives it a domain with HTTPS. To build an application from a GitHub repository and deploy it on every push, go to [Deploy from GitHub](/guides/deploy-from-github/) instead: one page creates the project, the environment and the application.
 
 ## Before you start
 
@@ -14,7 +14,7 @@ Public images, from Docker Hub or another public registry, need no setting. For 
 
 ## 1. Create a project and an environment
 
-Applications live in an environment, inside a project. Shipkeep creates neither for you.
+Applications live in an environment, inside a project. Only a deployment from GitHub creates them for you.
 
 1. Open **Projects**, then **New project**. Give it a **Name** and an **Identifier**, such as `storefront`, then **Create project**.
 2. On the project's page, open **New environment**. Name it, for example `production`.
@@ -48,30 +48,32 @@ Applications live in an environment, inside a project. Shipkeep creates neither 
 
 ## 3. Deploy it
 
-Creating the application deploys it at once, and that deployment's page opens. Each step shows as it happens. To deploy again later, select **Application** on that page, then **Deploy** on the application's page. Its **Deployments** tab lists every deployment, and **Details** opens one's timeline, with the action each server ran:
+Creating the application deploys it at once, and that deployment's page opens. Each step shows as it happens, and **Cancel deployment** stops it. To deploy again later, select **Application** on that page, then **Deploy** on the application's page. Its **Deployments** tab lists every deployment, and **Details** opens one's timeline, with the action each server ran:
 
 1. **Queued**: the image tag is resolved to a digest.
 2. **Placement**: the replicas are placed on servers with room for them.
 3. **Starting**: each server pulls the image and starts the containers.
-4. **Health check**: each replica answers on `run.healthcheck.path`.
+4. **Health check**: each replica answers on `run.healthcheck.path`. Without that path, its `run.port` must open. An application with neither a health check nor a domain waits for nothing.
 5. **Switchover**: the routes switch to the new replicas. Then **Draining** stops the previous ones, if any.
 
 A `release` command in the file adds a **Release command** step, which runs it once before the replicas start.
 
-The status turns **live** once it succeeded. If a step fails, the deployment says why, and the release before it keeps serving.
+The status turns **live** once it succeeded. If a step fails, the deployment says why, and the release before it keeps serving. When nothing answers on `run.port` but the application listens on another usual port, such as 3000 or 8080, the deployment names it.
 
 ## 4. Give it a domain
 
+For an address without a DNS record for each application, set the server's **Domain for applications** once, and add `auto_domain: true` to the file: [Its address](/guides/deploy-from-github/#its-address) says how. For a name of its own:
+
 1. On a public DNS server, point the domain at the server's public address, with an `A` or `AAAA` record. The server must answer on ports 80 and 443.
 2. On **Servers**, an administrator records that address under **Public address**, with **Set**, then **Save addresses**. The **Domains** section of the application's **Configuration** tab then tells whether the domain points at a server that runs it.
-3. On the application's **Configuration** tab, select **Edit shipkeep.yml** and add the domain:
+3. On the application's **Configuration** tab, open **Domains**, then **Edit settings**, and **Add a domain**. Select **Review changes**, **Save configuration**, then **Deploy**. Saving alone does not apply a change. In the file, it reads:
 
    ```yaml
    domains:
      - shop.example.com
    ```
 
-   Then **Review changes**, **Save configuration**, and **Deploy**. Saving alone does not apply a change.
+[Change an application](/guides/change-an-application/) says how the other settings work.
 
 Caddy obtains the certificate from Let's Encrypt once the domain answers, and renews it about 30 days before it expires. Wildcard domains are not supported yet.
 
@@ -80,7 +82,7 @@ Caddy obtains the certificate from Let's Encrypt once the domain answers, and re
 Secrets belong to the environment, and an application names the ones it uses:
 
 1. On the environment's page, open **Variables and secrets**. Give a **Name**, such as `DATABASE_URL`, and a **Value**, then **Set secret**. A value can never be read back, only replaced.
-2. List the names in `shipkeep.yml`, save, and deploy:
+2. On the application's **Configuration** tab, under **Variables and secrets**, **Add a secret** with that name, save, and deploy. In the file, it reads:
 
    ```yaml
    secrets:
@@ -128,7 +130,7 @@ The `shipkeep` CLI does the same from a terminal or a CI job.
 5. **Follow and roll back.** These commands need the same identifiers as `deploy`, which saves only the address and the token: set the three variables once in your shell, or pass `--org`, `--project` and `--env` to each.
    - `shipkeep status` lists the applications of the environment, with their last deployment and their running replicas.
    - `shipkeep logs my-app --follow` shows the latest lines the application wrote, then the new ones.
-   - `shipkeep rollback` returns to the last good deployment of an earlier release.
+   - `shipkeep rollback` returns to the last good deployment of another version.
    - `shipkeep secrets set DATABASE_URL` reads the value from a hidden prompt or a pipe.
 
 In automation, `SHIPKEEP_URL` and `SHIPKEEP_TOKEN` replace the saved login.

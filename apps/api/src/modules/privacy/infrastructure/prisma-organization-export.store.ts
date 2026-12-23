@@ -426,7 +426,13 @@ const READERS: Readonly<Record<ExportRecord, Reader>> = {
     (
       await client.domain.findMany({
         where: { organizationId, ...after },
-        select: { id: true, applicationId: true, hostname: true, createdAt: true },
+        select: {
+          id: true,
+          applicationId: true,
+          hostname: true,
+          automatic: true,
+          createdAt: true,
+        },
         orderBy: { id: 'asc' },
         take: limit,
       })
@@ -442,6 +448,7 @@ const READERS: Readonly<Record<ExportRecord, Reader>> = {
           labels: true,
           facts: true,
           publicAddresses: true,
+          applicationDomain: true,
           createdAt: true,
           lastHeartbeatAt: true,
         },
@@ -537,7 +544,12 @@ const READERS: Readonly<Record<ExportRecord, Reader>> = {
     ).map((event) => ({
       id: event.id,
       action: event.action,
-      actor: { kind: event.actorKind, id: event.actorId, ip: event.ip },
+      actor: {
+        kind: event.actorKind,
+        id: event.actorId,
+        ip: event.ip,
+        through: event.through,
+      },
       target: { type: event.targetType, id: event.targetId },
       metadata: event.metadata,
       createdAt: iso(event.createdAt),

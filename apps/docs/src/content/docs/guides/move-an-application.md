@@ -1,11 +1,9 @@
 ---
 title: Move an application to Shipkeep
 description: Move an application from Docker Compose, Coolify or another platform to Shipkeep, by hand, then switch its domain.
-sidebar:
-  order: 6
 ---
 
-Shipkeep runs container images, and builds them from GitHub repositories. An application moves when it runs from an image or builds from a GitHub repository, and keeps its data in files, on a [volume](#4-move-its-files), in a [database](/guides/databases/), or in an object store it reaches over the network. An import from Coolify that does this for you is planned. To move an application between two servers of Shipkeep, see [Keep files](/guides/application-volumes/#move-to-another-server).
+An application moves when it runs from an image or builds from a GitHub repository, and keeps its data in files, on a [volume](#4-move-its-files), in a [database](/guides/databases/), or in an object store it reaches over the network. An import from Coolify that does this for you is planned. To move an application between two servers of Shipkeep, see [Keep files](/guides/application-volumes/#move-to-another-server).
 
 :::caution[What cannot move yet]
 
@@ -18,7 +16,7 @@ Shipkeep runs container images, and builds them from GitHub repositories. An app
 ## 1. Choose where the image comes from
 
 - **The application already runs from an image**, such as a Compose `image:` line: use that reference, and prefer a fixed tag to `latest`. Shipkeep resolves the tag to a digest at each deployment, so all replicas run the same image. Public images need no setting. For a private registry, add its credentials under **Organization**, **Registries**.
-- **Your platform builds it from a GitHub repository**, such as Coolify with a Dockerfile or Nixpacks: let Shipkeep build it the same way. Put the `shipkeep.yml` in the repository, with `build.type: dockerfile`, `railpack` or `nixpacks`, and create the application from that repository, as [Deploy from GitHub](/guides/deploy-from-github/) says.
+- **Your platform builds it from a GitHub repository**, such as Coolify with a Dockerfile or Nixpacks: let Shipkeep build it the same way. [Deploy from GitHub](/guides/deploy-from-github/) reads the repository, asks for what is missing and writes the `shipkeep.yml` for you. The table below then says how to complete it. To choose Nixpacks, write the file yourself, with `build.type: nixpacks`.
 
 ## 2. Write its `shipkeep.yml`
 
@@ -35,7 +33,7 @@ How the settings of a Compose service map:
 | `environment:` that are passwords, keys  | `secrets:`, with the names only. Set the values on the environment.                                                                                       |
 | `healthcheck:` with `curl` on a path     | `run.healthcheck.path`, probed over HTTP on `run.port`.                                                                                                   |
 | `deploy.replicas`                        | `scale.replicas`                                                                                                                                          |
-| `deploy.resources.limits`                | `resources.cpu` and `resources.memory`, which placement also reserves on the server.                                                                      |
+| `deploy.resources.limits`                | `resources.cpu` and `resources.memory`. The server keeps that memory for each replica, and a quarter of that CPU.                                         |
 | Traefik or Caddy labels for a domain     | `domains:`                                                                                                                                                |
 | `volumes: ["data:/var/lib/app"]`         | `volumes: [{ name: data, path: /var/lib/app }]`. A host directory cannot be mounted.                                                                      |
 | `depends_on:` a database                 | Keep the database where it is, and pass its address as a secret, such as `DATABASE_URL`. Or create a new one on Shipkeep, and name it under `databases:`. |

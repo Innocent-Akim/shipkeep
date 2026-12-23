@@ -203,10 +203,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -305,10 +305,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -364,10 +364,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -1239,6 +1239,32 @@
         "security": [
           {
             "session": []
+          }
+        ],
+        "tags": [
+          "api-tokens"
+        ]
+      }
+    },
+    "/api/v1/auth/api-token": {
+      "get": {
+        "operationId": "getCurrentApiToken",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTokenDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
           }
         ],
         "tags": [
@@ -2122,6 +2148,161 @@
         ]
       }
     },
+    "/api/v1/organizations/{organizationId}/nodes/{nodeId}/suggested-addresses": {
+      "get": {
+        "operationId": "suggestedAddresses",
+        "parameters": [
+          {
+            "name": "organizationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "nodeId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestedAddressesDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "fleet"
+        ]
+      }
+    },
+    "/api/v1/organizations/{organizationId}/nodes/{nodeId}/application-domain": {
+      "post": {
+        "operationId": "setNodeApplicationDomain",
+        "parameters": [
+          {
+            "name": "organizationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "nodeId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetNodeApplicationDomainDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "fleet"
+        ]
+      }
+    },
+    "/api/v1/organizations/{organizationId}/nodes/{nodeId}/application-domain/check": {
+      "post": {
+        "operationId": "checkNodeApplicationDomain",
+        "parameters": [
+          {
+            "name": "organizationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "nodeId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckNodeApplicationDomainDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainRecordCheckDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "fleet"
+        ]
+      }
+    },
     "/api/v1/organizations/{organizationId}/nodes/{nodeId}": {
       "get": {
         "operationId": "getNode",
@@ -2216,6 +2397,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "apiToken": []
           }
         ],
         "tags": [
@@ -2279,10 +2463,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -2364,10 +2548,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -2456,10 +2640,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -2503,10 +2687,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -2544,10 +2728,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -2937,10 +3121,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -3001,10 +3185,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -3076,10 +3260,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -3151,10 +3335,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -3233,10 +3417,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -3302,10 +3486,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -3374,10 +3558,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -3436,10 +3620,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -3502,10 +3686,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -3576,10 +3760,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -3651,10 +3835,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -3726,10 +3910,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -3795,10 +3979,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -3871,10 +4055,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -3937,10 +4121,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -4003,10 +4187,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -4067,10 +4251,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -4142,10 +4326,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -4217,10 +4401,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -4292,10 +4476,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -4358,10 +4542,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -4424,10 +4608,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -4490,10 +4674,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -4556,10 +4740,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -4625,10 +4809,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -4700,10 +4884,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -4766,10 +4950,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -4853,10 +5037,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -4919,10 +5103,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -5243,10 +5427,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -5319,10 +5503,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -5403,6 +5587,194 @@
         ]
       }
     },
+    "/api/v1/organizations/{organizationId}/repository-applications": {
+      "post": {
+        "operationId": "launchApplication",
+        "parameters": [
+          {
+            "name": "organizationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Lowercase UUIDv4/v7, bound to the shipkeep.yml it writes. A retry with the same key and body answers the application the first request created, and writes nothing again; the same key with another body is refused.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LaunchApplicationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LaunchedApplicationDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "applications"
+        ]
+      }
+    },
+    "/api/v1/organizations/{organizationId}/projects/{projectId}/environments/{environmentId}/applications/{applicationId}/repository-config/creation": {
+      "get": {
+        "operationId": "getPendingConfigFile",
+        "parameters": [
+          {
+            "name": "organizationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "projectId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "environmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "applicationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingConfigFileViewDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "applications"
+        ]
+      },
+      "post": {
+        "operationId": "writePendingConfigFile",
+        "parameters": [
+          {
+            "name": "organizationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "projectId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "environmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "applicationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Lowercase UUIDv4/v7, bound to the shipkeep.yml it writes. A retry with the same key writes nothing again.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LaunchedApplicationDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "applications"
+        ]
+      }
+    },
     "/api/v1/organizations/{organizationId}/projects/{projectId}/environments/{environmentId}/clone": {
       "post": {
         "operationId": "cloneEnvironment",
@@ -5459,9 +5831,6 @@
         },
         "security": [
           {
-            "apiToken": []
-          },
-          {
             "session": []
           }
         ],
@@ -5516,10 +5885,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -5581,10 +5950,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -5648,10 +6017,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -5687,10 +6056,56 @@
         },
         "security": [
           {
-            "apiToken": []
-          },
+            "session": []
+          }
+        ],
+        "tags": [
+          "applications"
+        ]
+      }
+    },
+    "/api/v1/organizations/{organizationId}/repository-proposals": {
+      "post": {
+        "operationId": "proposeFromRepository",
+        "parameters": [
+          {
+            "name": "organizationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RepositoryProposalRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the repository holds and, for one of its applications, the shipkeep.yml proposed. Nothing is written.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepositoryProposalsDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
           {
             "session": []
+          },
+          {
+            "apiToken": []
           }
         ],
         "tags": [
@@ -5771,9 +6186,6 @@
         },
         "security": [
           {
-            "apiToken": []
-          },
-          {
             "session": []
           }
         ],
@@ -5837,10 +6249,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -5903,10 +6315,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -5969,10 +6381,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -6045,10 +6457,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -6130,9 +6542,6 @@
         },
         "security": [
           {
-            "apiToken": []
-          },
-          {
             "session": []
           }
         ],
@@ -6206,10 +6615,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -8307,10 +8716,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -8372,10 +8781,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -8431,10 +8840,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -8469,9 +8878,6 @@
           }
         },
         "security": [
-          {
-            "apiToken": []
-          },
           {
             "session": []
           }
@@ -8527,10 +8933,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -8592,10 +8998,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -8649,10 +9055,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -8715,10 +9121,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -8791,10 +9197,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -8876,10 +9282,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -8942,10 +9348,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -9008,10 +9414,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -9074,10 +9480,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -9140,10 +9546,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -9216,10 +9622,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -9292,10 +9698,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -9368,10 +9774,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -9449,10 +9855,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -9530,10 +9936,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -9593,9 +9999,6 @@
         },
         "security": [
           {
-            "apiToken": []
-          },
-          {
             "session": []
           }
         ],
@@ -9646,9 +10049,6 @@
           }
         },
         "security": [
-          {
-            "apiToken": []
-          },
           {
             "session": []
           }
@@ -9800,10 +10200,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -9953,10 +10353,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -10059,10 +10459,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -10165,10 +10565,10 @@
         },
         "security": [
           {
-            "apiToken": []
+            "session": []
           },
           {
-            "session": []
+            "apiToken": []
           }
         ],
         "tags": [
@@ -10705,6 +11105,23 @@
           "components"
         ]
       },
+      "AuditTokenDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The account that made it."
+          }
+        },
+        "required": [
+          "name",
+          "userId"
+        ]
+      },
       "AuditEventDto": {
         "type": "object",
         "properties": {
@@ -10737,6 +11154,29 @@
               "null"
             ]
           },
+          "through": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "cli",
+              "mcp",
+              null
+            ],
+            "description": "For an API token: `cli` for the command line, `mcp` for an assistant through its MCP server. The program says it of itself, so it is not a proof."
+          },
+          "token": {
+            "description": "For an API token: its name and whose it is. Null once the token went with its account.",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditTokenDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "targetType": {
             "type": "string"
           },
@@ -10758,6 +11198,8 @@
           "actorKind",
           "actorId",
           "ip",
+          "through",
+          "token",
           "targetType",
           "targetId",
           "metadata",
@@ -11835,6 +12277,14 @@
               "command_not_executable",
               "health_exited",
               "health_refused",
+              "health_refused_80",
+              "health_refused_3000",
+              "health_refused_4000",
+              "health_refused_4321",
+              "health_refused_5000",
+              "health_refused_8000",
+              "health_refused_8080",
+              "health_refused_8888",
               "health_timeout",
               "health_not_found",
               "health_client_error",
@@ -12095,6 +12545,14 @@
               "command_not_executable",
               "health_exited",
               "health_refused",
+              "health_refused_80",
+              "health_refused_3000",
+              "health_refused_4000",
+              "health_refused_4321",
+              "health_refused_5000",
+              "health_refused_8000",
+              "health_refused_8080",
+              "health_refused_8888",
               "health_timeout",
               "health_not_found",
               "health_client_error",
@@ -12438,6 +12896,13 @@
               "type": "string"
             }
           },
+          "applicationDomain": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The domain its applications get an address under; null until set."
+          },
           "leaseEpoch": {
             "type": "integer"
           },
@@ -12460,9 +12925,109 @@
           "labels",
           "facts",
           "publicAddresses",
+          "applicationDomain",
           "leaseEpoch",
           "createdAt",
           "lastHeartbeatAt"
+        ]
+      },
+      "SuggestedAddressesDto": {
+        "type": "object",
+        "properties": {
+          "addresses": {
+            "description": "Public addresses to confirm; nothing is saved.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "connection",
+              "control_plane",
+              null
+            ],
+            "description": "Where they come from: the agent's connection, or the control plane's own name for the server that runs it. Null when there is nothing to suggest."
+          }
+        },
+        "required": [
+          "addresses",
+          "source"
+        ]
+      },
+      "SetNodeApplicationDomainDto": {
+        "type": "object",
+        "properties": {
+          "domain": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 189,
+            "example": "apps.example.com",
+            "description": "The domain the applications of this server get an address under, without the wildcard. Null clears it."
+          }
+        },
+        "required": [
+          "domain"
+        ]
+      },
+      "CheckNodeApplicationDomainDto": {
+        "type": "object",
+        "properties": {
+          "domain": {
+            "type": "string",
+            "maxLength": 189,
+            "description": "The domain to look up, saved or not, without the wildcard."
+          }
+        },
+        "required": [
+          "domain"
+        ]
+      },
+      "DomainRecordCheckDto": {
+        "type": "object",
+        "properties": {
+          "hostname": {
+            "type": "string",
+            "description": "The random name that was looked up under the domain."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "public",
+              "private",
+              "none",
+              "unknown"
+            ]
+          },
+          "addresses": {
+            "description": "Its public addresses; private ones are left out.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "match": {
+            "type": "string",
+            "enum": [
+              "serving",
+              "partial",
+              "elsewhere",
+              "unknown"
+            ],
+            "description": "Whether every answer, some or none is a public address declared for this server; unknown when the lookup failed or the server has no declared address."
+          }
+        },
+        "required": [
+          "hostname",
+          "status",
+          "addresses",
+          "match"
         ]
       },
       "NodePageDto": {
@@ -13692,6 +14257,13 @@
           "configSha": {
             "type": "string"
           },
+          "commitSha": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The commit a Git application's configuration was read from; null for an image application."
+          },
           "createdBy": {
             "type": [
               "string",
@@ -13710,6 +14282,7 @@
           "imageDigest",
           "config",
           "configSha",
+          "commitSha",
           "createdBy",
           "createdAt"
         ]
@@ -14026,6 +14599,14 @@
               "command_not_executable",
               "health_exited",
               "health_refused",
+              "health_refused_80",
+              "health_refused_3000",
+              "health_refused_4000",
+              "health_refused_4321",
+              "health_refused_5000",
+              "health_refused_8000",
+              "health_refused_8080",
+              "health_refused_8888",
               "health_timeout",
               "health_not_found",
               "health_client_error",
@@ -14215,6 +14796,14 @@
               "command_not_executable",
               "health_exited",
               "health_refused",
+              "health_refused_80",
+              "health_refused_3000",
+              "health_refused_4000",
+              "health_refused_4321",
+              "health_refused_5000",
+              "health_refused_8000",
+              "health_refused_8080",
+              "health_refused_8888",
               "health_timeout",
               "health_not_found",
               "health_client_error",
@@ -14509,11 +15098,11 @@
           },
           "cpuMillis": {
             "type": "integer",
-            "description": "CPU reserved on the server, in millicores."
+            "description": "CPU limit, in millicores. The server keeps a quarter of it for the replica."
           },
           "memoryBytes": {
             "type": "integer",
-            "description": "Memory reserved on the server, in bytes."
+            "description": "Memory limit, in bytes, which the server keeps for the replica."
           },
           "placedAt": {
             "type": "string",
@@ -15128,16 +15717,161 @@
           "websocketPath"
         ]
       },
-      "CloneEnvironmentDto": {
+      "NewProjectDto": {
         "type": "object",
         "properties": {
           "name": {
             "type": "string",
-            "description": "Name of the new environment (same rules as for creation)."
+            "minLength": 1,
+            "maxLength": 320
+          },
+          "slug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "pattern": "^[a-z][a-z0-9-]{0,39}$"
+          },
+          "gitWriteMode": {
+            "type": "string",
+            "enum": [
+              "commit",
+              "pull_request"
+            ],
+            "default": "pull_request",
+            "description": "How Shipkeep writes to its repositories, this first shipkeep.yml included."
+          }
+        },
+        "required": [
+          "name",
+          "slug"
+        ]
+      },
+      "NewEnvironmentDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "pattern": "^[a-z][a-z0-9-]{0,39}$"
+          },
+          "deployEachPush": {
+            "type": "boolean",
+            "default": true,
+            "description": "A push to the branch deploys. Otherwise the environment is protected: a push waits for an administrator."
           }
         },
         "required": [
           "name"
+        ]
+      },
+      "LaunchSecretDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Z_][A-Z0-9_]{0,127}$"
+          },
+          "value": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 65536,
+            "writeOnly": true,
+            "description": "Never returned."
+          }
+        },
+        "required": [
+          "name",
+          "value"
+        ]
+      },
+      "LaunchApplicationDto": {
+        "type": "object",
+        "properties": {
+          "installationId": {
+            "type": "number",
+            "description": "An installation of the organization's GitHub App that reaches the repository."
+          },
+          "repositoryId": {
+            "type": "number",
+            "description": "GitHub's identifier of the repository."
+          },
+          "branch": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "The branch whose pushes the application follows; the repository's default when absent."
+          },
+          "directory": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "The directory of the application, from the root of the repository; empty for it."
+          },
+          "config": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "The shipkeep.yml to write in that directory, as JSON (SPEC 2). Absent when it has one, which is used as it is."
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "An existing project, or `newProject`: exactly one of them."
+          },
+          "newProject": {
+            "$ref": "#/components/schemas/NewProjectDto"
+          },
+          "environmentId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "An environment of the existing project, or `newEnvironment`: exactly one of them."
+          },
+          "newEnvironment": {
+            "$ref": "#/components/schemas/NewEnvironmentDto"
+          },
+          "secrets": {
+            "maxItems": 100,
+            "description": "The values the environment does not have yet, among the secrets the configuration names. One it has is refused: it is changed on the environment.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LaunchSecretDto"
+            }
+          }
+        },
+        "required": [
+          "installationId",
+          "repositoryId"
+        ]
+      },
+      "PendingConfigFileDto": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "writing",
+              "refused",
+              "proposed"
+            ],
+            "description": "writing: GitHub has not answered yet. refused: it was not written, and the application cannot be deployed until it is. proposed: it is in a pull request, whose commit is the one deployed; a push to the branch deploys nothing until it is merged."
+          },
+          "refusal": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it was refused: a stable code."
+          },
+          "pullRequestUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The pull request that proposed it last."
+          }
+        },
+        "required": [
+          "state",
+          "refusal",
+          "pullRequestUrl"
         ]
       },
       "ApplicationRepositoryDto": {
@@ -15163,6 +15897,17 @@
             "type": "string",
             "pattern": "^[0-9a-f]{40}$",
             "description": "The commit the configuration was last read from."
+          },
+          "pendingFile": {
+            "description": "Null once the branch holds shipkeep.yml, as for an application created from it.",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PendingConfigFileDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -15171,7 +15916,8 @@
           "fullName",
           "branch",
           "configPath",
-          "commitSha"
+          "commitSha",
+          "pendingFile"
         ]
       },
       "ApplicationDto": {
@@ -15235,6 +15981,128 @@
           "createdBy",
           "createdAt",
           "updatedAt"
+        ]
+      },
+      "LaunchedApplicationDto": {
+        "type": "object",
+        "properties": {
+          "application": {
+            "description": "`repository.pendingFile` says whether its shipkeep.yml is still being written, was refused, or is in a pull request.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ApplicationDto"
+              }
+            ]
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "environmentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "deploymentId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Null while its shipkeep.yml is being written, and when it was refused: nothing is deployed before a commit holds it."
+          }
+        },
+        "required": [
+          "application",
+          "projectId",
+          "environmentId",
+          "deploymentId"
+        ]
+      },
+      "ChangePullRequestDto": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "number"
+          },
+          "url": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "merged",
+              "closed"
+            ],
+            "description": "closed: without being merged. What runs keeps running, and it can be opened again."
+          }
+        },
+        "required": [
+          "number",
+          "url",
+          "state"
+        ]
+      },
+      "PendingConfigFileViewDto": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "writing",
+              "refused",
+              "proposed"
+            ],
+            "description": "As in `repository.pendingFile` of the application."
+          },
+          "refusal": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it was refused: a stable code."
+          },
+          "branch": {
+            "type": "string"
+          },
+          "configPath": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string",
+            "description": "The file, to add by hand when GitHub does not take it from Shipkeep: pushed to the branch, it deploys."
+          },
+          "pullRequest": {
+            "description": "The pull request that proposed it last, as GitHub has it now.",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChangePullRequestDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "state",
+          "refusal",
+          "branch",
+          "configPath",
+          "text",
+          "pullRequest"
+        ]
+      },
+      "CloneEnvironmentDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Name of the new environment (same rules as for creation)."
+          }
+        },
+        "required": [
+          "name"
         ]
       },
       "ClonedEnvironmentDto": {
@@ -15385,6 +16253,246 @@
           "truncated"
         ]
       },
+      "RepositoryProposalRequestDto": {
+        "type": "object",
+        "properties": {
+          "installationId": {
+            "type": "number",
+            "description": "An installation of the organization's GitHub App that reaches the repository."
+          },
+          "repositoryId": {
+            "type": "number",
+            "description": "GitHub's identifier of the repository."
+          },
+          "branch": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "The repository's default branch when absent."
+          },
+          "directory": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "The directory of the application, from the root of the repository; empty for it."
+          },
+          "dockerfile": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "One of the Dockerfiles of that directory, when it has several."
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Where the application will go: `deploy.run` is needed on the environment given with it, or `environment.create` in the project when it is given alone. Without both, `project.create` is."
+          },
+          "environmentId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "installationId",
+          "repositoryId"
+        ]
+      },
+      "RepositoryCandidateDto": {
+        "type": "object",
+        "properties": {
+          "directory": {
+            "type": "string",
+            "description": "From the root of the repository, empty for the root."
+          },
+          "configured": {
+            "type": "boolean",
+            "description": "It has a shipkeep.yml, which is used as it is."
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What it would be built as."
+          },
+          "dockerfiles": {
+            "description": "Its Dockerfiles, from its directory; 5 at most.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "directory",
+          "configured",
+          "language",
+          "dockerfiles"
+        ]
+      },
+      "RepositoryProposedBuildDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "dockerfile",
+              "railpack"
+            ]
+          },
+          "context": {
+            "type": "string"
+          },
+          "dockerfile": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "RepositoryProposalDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "configPath": {
+            "type": "string",
+            "description": "Where its shipkeep.yml goes."
+          },
+          "build": {
+            "description": "Null when it has no Dockerfile and its language is not proposed yet.",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RepositoryProposedBuildDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dockerfiles": {
+            "description": "The Dockerfiles to choose from, when none is the obvious one.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ports": {
+            "description": "One is proposed, several are a choice, none is a question.",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "portVariable": {
+            "type": "boolean",
+            "description": "Whether `env.PORT` goes with `run.port`."
+          },
+          "commandUnknown": {
+            "type": "boolean",
+            "description": "Nothing says how it starts: `run.command` is to be asked."
+          },
+          "variables": {
+            "description": "The names in the example of its environment, never their values.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "volumes": {
+            "description": "The paths its image keeps data at.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "leftOut": {
+            "type": "number",
+            "description": "Names and paths that shipkeep.yml cannot hold."
+          },
+          "config": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "The shipkeep.yml proposed, as JSON (SPEC 2), without what is still to be asked."
+          }
+        },
+        "required": [
+          "name",
+          "configPath",
+          "build",
+          "dockerfiles",
+          "language",
+          "ports",
+          "portVariable",
+          "commandUnknown",
+          "variables",
+          "volumes",
+          "leftOut",
+          "config"
+        ]
+      },
+      "RepositoryProposalsDto": {
+        "type": "object",
+        "properties": {
+          "repository": {
+            "type": "string",
+            "description": "`owner/name`."
+          },
+          "branch": {
+            "type": "string"
+          },
+          "commitSha": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{40}$",
+            "description": "The head of the branch: everything was read at this commit."
+          },
+          "whole": {
+            "type": "boolean",
+            "description": "False when the repository is too large to be listed: only its root was looked at."
+          },
+          "candidates": {
+            "description": "At most 20, the nearest to the root first.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RepositoryCandidateDto"
+            }
+          },
+          "leftOut": {
+            "type": "number",
+            "description": "Applications found beyond those."
+          },
+          "compose": {
+            "type": "boolean",
+            "description": "A Compose file was seen, which nothing deploys yet."
+          },
+          "proposal": {
+            "description": "For the directory asked for, or the only application. Null when there is a choice to make, nothing to propose, or a shipkeep.yml already.",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RepositoryProposalDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "repository",
+          "branch",
+          "commitSha",
+          "whole",
+          "candidates",
+          "leftOut",
+          "compose",
+          "proposal"
+        ]
+      },
       "DomainCertificateDto": {
         "type": "object",
         "properties": {
@@ -15414,6 +16522,14 @@
         "properties": {
           "hostname": {
             "type": "string"
+          },
+          "automatic": {
+            "type": "boolean",
+            "description": "An address that `auto_domain` gives the application on a server that runs it, and that its configuration does not list."
+          },
+          "https": {
+            "type": "boolean",
+            "description": "False for a test address, which is served in plain HTTP."
           },
           "status": {
             "type": "string",
@@ -15457,6 +16573,8 @@
         },
         "required": [
           "hostname",
+          "automatic",
+          "https",
           "status",
           "addresses",
           "match",

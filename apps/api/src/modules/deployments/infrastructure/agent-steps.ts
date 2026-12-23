@@ -153,11 +153,16 @@ export function agentAction(
         value: create(HealthCheckSchema, {
           containerId: step.containerId,
           spec: {
-            probe: { case: 'httpPath', value: step.health.path },
+            probe:
+              step.health.path === null
+                ? { case: 'tcpPort', value: step.health.port }
+                : { case: 'httpPath', value: step.health.path },
             interval: duration(step.health.intervalMs),
             timeout: duration(step.health.timeoutMs),
             startPeriod: duration(step.health.startPeriodMs),
             healthyThreshold: step.health.healthyThreshold,
+            // Zero leaves it to the agent.
+            unhealthyThreshold: step.health.unhealthyThreshold ?? 0,
           },
           deadline: duration(step.deadlineMs),
         }),
@@ -174,7 +179,7 @@ export function agentAction(
               container: upstream.container,
               port: upstream.port,
             })),
-            tlsMode: TlsMode.AUTO_HTTP,
+            tlsMode: step.tls === 'off' ? TlsMode.OFF : TlsMode.AUTO_HTTP,
             drainTimeout: duration(step.drainMs),
             maintenance: step.maintenance === true,
           },

@@ -11,6 +11,7 @@ import { Icon } from '../shell/icon';
 import { ShellContext } from '../shell/shell-context';
 import { I18n, T } from '../ui/i18n';
 
+import { actorName, tokenLabel } from './actor';
 import type { AuditEvent, AuditQuery } from './audit-api';
 import { AuditLogStore } from './audit-log-store';
 
@@ -220,7 +221,7 @@ function filterForm() {
       </div>
       <div
         id="audit-events"
-        class="card overflow-x-auto"
+        class="card @container overflow-x-auto"
         role="region"
         [attr.aria-label]="'Audit events' | t"
         tabindex="0"
@@ -257,7 +258,12 @@ function filterForm() {
                     [attr.datetime]="event.createdAt"
                     >{{ event.createdAt | date: 'dd/MM HH:mm:ss' }}</time
                   >
-                  <span class="truncate">{{ actor(event) }}</span>
+                  <span class="min-w-0">
+                    <span class="block truncate">{{ actor(event) }}</span>
+                    @if (token(event); as label) {
+                      <span class="mt-0.5 block truncate text-[11px] text-dim">{{ label }}</span>
+                    }
+                  </span>
                   <span
                     class="truncate font-mono text-[11.5px]"
                     [style.color]="tone(event.action)"
@@ -274,14 +280,32 @@ function filterForm() {
                   }}</span>
                 </button>
                 @if (open() === event.id) {
-                  <div class="border-b border-line2 bg-[#0a0a0b] px-5 py-3">
+                  <!-- As wide as what is shown: on a phone the row scrolls, its details do not. -->
+                  <div
+                    class="sticky left-0 w-[100cqi] border-b border-line2 bg-[#0a0a0b] px-5 py-3"
+                  >
                     <dl
-                      class="m-0 grid grid-cols-[120px_minmax(0,1fr)] gap-x-3 gap-y-1 text-[12px]"
+                      class="m-0 grid grid-cols-[72px_minmax(0,1fr)] gap-x-3 gap-y-1 text-[12px] sm:grid-cols-[120px_minmax(0,1fr)]"
                     >
                       <dt class="text-dim">{{ 'Actor' | t }}</dt>
                       <dd class="m-0 font-mono break-all text-fg2">
                         {{ event.actorKind }} {{ event.actorId ?? '' }}
                       </dd>
+                      @if (token(event); as label) {
+                        <dt class="text-dim">{{ 'Token' | t }}</dt>
+                        <dd class="m-0 break-words text-fg2">{{ label }}</dd>
+                      }
+                      @if (event.through; as program) {
+                        <dt class="text-dim">{{ 'Used by' | t }}</dt>
+                        <dd class="m-0 text-fg2">
+                          {{
+                            (program === 'mcp'
+                              ? 'An assistant, through the MCP server of the command line. The program says so itself.'
+                              : 'The command line. The program says so itself.'
+                            ) | t
+                          }}
+                        </dd>
+                      }
                       <dt class="text-dim">{{ 'Target' | t }}</dt>
                       <dd class="m-0 font-mono break-all text-fg2">
                         {{ event.targetType }} {{ event.targetId }}
@@ -379,11 +403,11 @@ export class AuditPage {
     this.document.getElementById('audit-events')?.focus();
   }
   protected actor(event: AuditEvent): string {
-    if (event.actorKind === 'system') return this.i18n.t('system');
-    if (event.actorKind === 'operator') return this.i18n.t('operator');
-    if (event.actorKind === 'node') return this.i18n.t('agent');
-    if (event.actorKind === 'api_token') return this.i18n.t('API token');
-    return (event.actorId && this.shell.names().get(event.actorId)) || this.i18n.t('user');
+    return actorName(event, this.shell.names(), this.i18n);
+  }
+
+  protected token(event: AuditEvent): string | null {
+    return tokenLabel(event, this.shell.names());
   }
   /** Removals in red, access and secrets in blue, the rest neutral, as in the design. */
   protected tone(action: string): string {

@@ -288,6 +288,8 @@ model AuditEvent {
   actorKind      String   @map("actor_kind") @db.VarChar(16)
   actorId        String?  @map("actor_id") @db.VarChar(128)
   ip             String?  @db.VarChar(45)
+  /// For a token's request: the program that said it sent it, `cli` or `mcp` (ADR 0040).
+  through        String?  @db.VarChar(8)
   action         String   @db.VarChar(128)
   targetType     String   @map("target_type") @db.VarChar(64)
   targetId       String   @map("target_id") @db.VarChar(128)
@@ -363,6 +365,8 @@ model Node {
   facts                 Json
   /// Canonical public IP addresses declared by an administrator (PLAN M3.6b1), at most 8.
   publicAddresses       String[]             @default([]) @map("public_addresses") @db.VarChar(45)
+  /// The domain its applications get an address under (ADR 0039), without the wildcard label.
+  applicationDomain     String?              @map("application_domain") @db.VarChar(189)
   leaseEpoch            Int                  @map("lease_epoch")
   createdAt             DateTime             @map("created_at") @db.Timestamptz(6)
   lastHeartbeatAt       DateTime?            @map("last_heartbeat_at") @db.Timestamptz(6)
@@ -395,6 +399,7 @@ model Node {
   @@unique([organizationId, name])
   @@unique([organizationId, id])
   @@unique([organizationId, wireguardIp])
+  @@unique([organizationId, applicationDomain])
   @@map("nodes")
 }
 
@@ -681,6 +686,13 @@ model Application {
   commitSha      String?         @map("commit_sha") @db.Char(40)
   config         Json
   configSha      String          @map("config_sha") @db.Char(64)
+  /// Its label in every automatic address, given once (ADR 0039); null before the first one.
+  addressLabel   String?         @map("address_label") @db.VarChar(63)
+  /// Where its first shipkeep.yml stands while the branch it follows does not hold it (ADR 0039):
+  /// writing, refused (with the refusal's code) or proposed (with its pull request). Null otherwise.
+  configFileState   String?      @map("config_file_state") @db.VarChar(16)
+  configFileRefusal String?      @map("config_file_refusal") @db.VarChar(64)
+  configPullRequest Int?         @map("config_pull_request")
   createdBy      String?         @map("created_by") @db.VarChar(128)
   createdAt      DateTime        @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime        @map("updated_at") @db.Timestamptz(6)
@@ -694,6 +706,7 @@ model Application {
   @@unique([environmentId, name])
   @@unique([organizationId, id])
   @@unique([organizationId, environmentId, id])
+  @@unique([organizationId, addressLabel])
   @@map("applications")
 }
 
@@ -1098,6 +1111,10 @@ model Allocation {
   replica        Int
   container      String                 @db.VarChar(63)
   port           Int
+  /// What its server's route answers to for the application; empty without a route (ADR 0039).
+  routeHosts     String[]               @default([]) @map("route_hosts") @db.VarChar(253)
+  /// `auto` for HTTPS, `off` for a test address in plain HTTP.
+  routeTls       String                 @default("auto") @map("route_tls") @db.VarChar(8)
   cpuMillis      Int                    @map("cpu_millis")
   memoryBytes    BigInt                 @map("memory_bytes")
   state          String                 @db.VarChar(16)
@@ -1178,6 +1195,9 @@ model Domain {
   createdAt      DateTime            @map("created_at") @db.Timestamptz(6)
   /// Set when the configuration no longer lists the domain while a placed release still does.
   releasingAt    DateTime?           @map("releasing_at") @db.Timestamptz(6)
+  /// The last placement gave it to the application (`auto_domain`), whether the configuration lists
+  /// it or not.
+  automatic      Boolean             @default(false)
   application    Application         @relation(fields: [organizationId, applicationId], references: [organizationId, id], onDelete: Cascade, onUpdate: Restrict, map: "domains_application_fkey")
   certificates   DomainCertificate[]
 

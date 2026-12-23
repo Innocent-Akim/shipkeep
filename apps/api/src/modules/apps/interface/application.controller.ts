@@ -1,6 +1,5 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Req, UseInterceptors } from '@nestjs/common';
 import {
-  ApiBearerAuth,
   ApiCookieAuth,
   ApiCreatedResponse,
   ApiHeader,
@@ -18,6 +17,7 @@ import { ApplicationCommands } from '../application/application-commands';
 import { ApplicationReplayInterceptor } from './application-replay.interceptor';
 import { RepositoryConfigs } from '../application/repository-configs';
 import { RepositoryConnections } from '../application/repository-connections';
+import { RepositoryProposalQueries } from '../application/repository-proposals';
 import { EnvironmentClone } from '../application/environment-clone';
 import type { ApplicationTarget } from '../domain/application';
 
@@ -37,6 +37,8 @@ import {
   RepositoryConfigDto,
   RepositoryConfigPreviewDto,
   RepositoryConnectionListDto,
+  RepositoryProposalRequestDto,
+  RepositoryProposalsDto,
   UpdateApplicationConfigDto,
   WrittenConfigChangeDto,
 } from './application.dto';
@@ -47,7 +49,6 @@ const APPLICATIONS = ':organizationId/projects/:projectId/environments/:environm
 /** Applications of an environment. Writes are idempotent by name and by configuration hash. */
 @ApiTags('applications')
 @ApiCookieAuth('session')
-@ApiBearerAuth('apiToken')
 @IdentityAttemptLimit('api')
 @Controller('organizations')
 export class ApplicationController {
@@ -56,6 +57,7 @@ export class ApplicationController {
     private readonly environments: EnvironmentClone,
     private readonly repositoryConfigs: RepositoryConfigs,
     private readonly connections: RepositoryConnections,
+    private readonly proposals: RepositoryProposalQueries,
   ) {}
   /**
    * A new environment with the same settings and a copy of each application's configuration, not
@@ -158,6 +160,48 @@ export class ApplicationController {
         connected: item.connected,
       })),
       truncated,
+    };
+  }
+
+  /**
+   * Looks at a repository to deploy it without writing a `shipkeep.yml` first (ADR 0039). An API
+   * token may look, for an assistant that writes the file in its user's own copy (ADR 0040); only a
+   * browser session has Shipkeep write it.
+   */
+  @Post(':organizationId/repository-proposals')
+  @HttpCode(200)
+  // What deploying to the place of the body needs is checked inside.
+  @RequireTenant('organization.read', 'organization')
+  @AllowApiToken('organization.read')
+  @ApiOkResponse({
+    type: RepositoryProposalsDto,
+    description:
+      'What the repository holds and, for one of its applications, the shipkeep.yml proposed. Nothing is written.',
+  })
+  async proposeFromRepository(
+    @Req() request: IdentityRequest,
+    @Param() path: OrganizationPathDto,
+    @Body() body: RepositoryProposalRequestDto,
+  ): Promise<RepositoryProposalsDto> {
+    const { projectId, environmentId, ...repository } = body;
+    const { organizationId } = path;
+    const { candidates, ...answer } = await this.proposals.propose(
+      resourceContext(request),
+      projectId === undefined
+        ? { organizationId }
+        : environmentId === undefined
+          ? { organizationId, projectId }
+          : { organizationId, projectId, environmentId },
+      repository,
+    );
+    return {
+      ...answer,
+      candidates: candidates.map(({ directory, configured, language, dockerfiles }) => ({
+        directory,
+        configured,
+        language,
+        dockerfiles,
+      })),
     };
   }
 

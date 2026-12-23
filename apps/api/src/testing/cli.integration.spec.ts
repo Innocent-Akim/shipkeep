@@ -12,7 +12,7 @@ import { ApiTokenCommands } from '../modules/identity/application/api-token-comm
 import { auditLog } from './audit-log';
 import { databaseRow, insertRow, volumeBackupRow } from './database-rows';
 import { enrollTestNode } from './enroll-test-node';
-import { buildCli, type CliResult, runCli } from './go-cli';
+import { buildCli, type CliResult, runCli, startAssistant } from './go-cli';
 import { tenantHttpFixture } from './tenant-http';
 
 const config = (port: number) =>
@@ -270,6 +270,101 @@ describe('the shipkeep CLI against the API', () => {
       fixture.environmentId,
     ]);
     expect(foreign.code).toBe(1);
+  });
+
+  it('gives an assistant what its token reads, and quotes what others wrote (ADR 0040)', async () => {
+    const assistant = await startAssistant(binary, ['--read-only'], environment, directory);
+    // The token acts on one environment, and on nothing of the organization.
+    expect(assistant.tools).toEqual([
+      ...['check_config', 'config_schema', 'follow_deployment', 'get_application'],
+      ...['list_applications', 'list_deployments', 'list_environments', 'list_secret_names'],
+      ...['read_logs', 'request_deletion'],
+    ]);
+    const environments = await assistant.call('list_environments');
+    expect(JSON.parse(environments.texts[0] ?? '')).toMatchObject({
+      environments: [{ id: fixture.environmentId, name: 'production', mayDeploy: true }],
+    });
+    const application = await assistant.call('get_application', { application: 'storefront' });
+    expect(application.failed).toBe(false);
+    expect(JSON.parse(application.texts[0] ?? '')).toMatchObject({
+      name: 'storefront',
+      latestDeployment: { state: 'succeeded', trigger: 'rollback' },
+    });
+    expect(application.texts[1]).toMatch(/<<<TEXT [0-9a-f]{24}\n[^]*"port": 80/);
+    const followed = await assistant.call('follow_deployment', { application: 'storefront' });
+    expect(JSON.parse(followed.texts[0] ?? '')).toMatchObject({ ended: true });
+    expect((await assistant.call('read_logs', { application: 'storefront' })).failed).toBe(false);
+    expect((await assistant.call('get_application', { application: 'nothing' })).failed).toBe(true);
+    const ended = await assistant.close();
+    expect(ended.code).toBe(0);
+    expect(ended.stdout + ended.stderr).not.toContain(token);
+  });
+
+  it('lets an assistant create, deploy and roll back, and never delete (ADR 0040)', async () => {
+    const assistant = await startAssistant(binary, [], environment, directory);
+    expect(assistant.tools).toEqual(
+      expect.arrayContaining(['create_application', 'change_configuration', 'deploy', 'roll_back']),
+    );
+    const said = async (name: string, args: Record<string, unknown>) => {
+      const { texts, failed } = await assistant.call(name, args);
+      expect({ name, failed, texts: failed ? texts : [] }).toEqual({
+        name,
+        failed: false,
+        texts: [],
+      });
+      return JSON.parse(texts[0] ?? '') as Record<string, unknown>;
+    };
+    const file = (port: number) => config(port).replace('storefront', 'assisted');
+    const created = await said('create_application', { config: file(80) });
+    expect(created).toMatchObject({ name: 'assisted' });
+    const application = { application: 'assisted' };
+    expect(await said('deploy', application)).toMatchObject({
+      application: 'assisted',
+      environment: fixture.environmentId,
+      deployment: { state: 'queued', release: { number: 1 } },
+    });
+    const twice = await assistant.call('deploy', application);
+    expect(twice).toMatchObject({ failed: true });
+    expect(twice.texts[0]).toContain('HTTP 409, deployment_in_progress');
+    await finishLatest();
+
+    const replaced = { ...application, config: file(8080) };
+    const first = { configuration_sha: created['configurationSha'] };
+    await said('change_configuration', { ...replaced, ...first });
+    // Someone else changed it since it was read: nothing is lost.
+    const stale = await assistant.call('change_configuration', {
+      ...replaced,
+      ...first,
+      config: file(9),
+    });
+    expect(stale.failed).toBe(true);
+    await said('deploy', application);
+    await finishLatest();
+    const listed = await said('list_deployments', application);
+    const deployments = listed['deployments'] as { id: string }[];
+    expect(deployments).toMatchObject([
+      { release: { number: 2 } },
+      { release: { number: 1, configurationSha: created['configurationSha'] } },
+    ]);
+    expect(listed['servingDeployment']).toBe(deployments[0]?.id);
+    // It is never chosen for the person: without its id, nothing is sent.
+    expect((await assistant.call('roll_back', application)).failed).toBe(true);
+    const earlier = deployments[1]?.id;
+    expect(await said('roll_back', { ...application, deployment: earlier })).toMatchObject({
+      returnsTo: earlier,
+      deployment: { state: 'queued', trigger: 'rollback', release: { number: 3 } },
+    });
+    await finishLatest();
+
+    const deletion = await said('request_deletion', { kind: 'application', name: 'assisted' });
+    expect(deletion['page']).toBe(`${String(created['page'])}?tab=config&section=danger`);
+    expect(await said('get_application', application)).toMatchObject({ name: 'assisted' });
+    expect((await assistant.close()).code).toBe(0);
+
+    // What it did is said to come from an assistant, and what the CLI did from the CLI.
+    const events = await auditLog().findMany({ where: { action: 'release.created' } });
+    expect(events.filter((event) => event.through === 'mcp')).toHaveLength(3);
+    expect(events.filter((event) => event.through === 'cli').length).toBeGreaterThan(0);
   });
 
   it('creates a database, follows it and shows how to reach it, never its password', async () => {

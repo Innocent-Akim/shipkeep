@@ -12,7 +12,9 @@ import {
   SYSTEM_ACTOR,
 } from '@shipkeep/domain';
 
+import { CONTROL_PLANE_HOST } from '../../../platform/config/control-plane-host';
 import { DomainEventBus } from '../../../platform/events/domain-event-bus';
+import { DOMAIN_RESOLVER, type DomainResolver } from '../../../platform/net/domain-resolver';
 import { isPublicAddress } from '../../../platform/net/public-address';
 import { AccountMutationAuthority } from '../../identity/application/account-mutation-authority';
 import {
@@ -23,6 +25,7 @@ import { TenantAccess } from '../../organizations/application/tenant-access';
 import {
   type Application,
   applicationConfig,
+  type ApplicationRepository,
   type ApplicationTarget,
   assertBackupTarget,
   assertConfigEditable,
@@ -40,11 +43,8 @@ import {
   APPLICATION_TRANSACTION,
   type ApplicationStore,
   type ApplicationTransaction,
-  CONTROL_PLANE_HOST,
   DOMAIN_CERTIFICATE_STORE,
-  DOMAIN_RESOLVER,
   type DomainCertificateStore,
-  type DomainResolver,
   type FollowerPage,
   type RepositoryConfig,
   type RepositoryFollower,
@@ -55,6 +55,10 @@ import {
 
 /** What the domain list shows: where the name points, and the certificate nodes serve for it. */
 export interface DomainStatus extends DomainDns {
+  /** Given by `auto_domain` on a server that runs it, and not listed in the configuration. */
+  readonly automatic: boolean;
+  /** False for a test address, served in plain HTTP. */
+  readonly https: boolean;
   /** The recent reading that expires first, undefined while no node reported one. */
   readonly certificate: DomainCertificate | undefined;
 }
@@ -98,9 +102,28 @@ export class ApplicationCommands {
         `The configuration at ${location.configPath} is invalid.`,
         { issues: parsed.issues.slice(0, 20), commit: read.commitSha },
       );
-    const config = applicationConfig(parsed.config, 'git');
+    return this.createGit(
+      context,
+      target,
+      parsed.config,
+      { ...location, fullName: read.fullName, commitSha: read.commitSha },
+      now,
+    );
+  }
+
+  /**
+   * Creates an application that follows a branch, from a configuration read there or, with
+   * `repository.pending`, about to be written there (ADR 0039). Joins the caller's transaction.
+   */
+  async createGit(
+    context: SecurityContext,
+    target: ApplicationTarget,
+    document: unknown,
+    repository: ApplicationRepository,
+    now = new Date(),
+  ): Promise<Application> {
+    const config = applicationConfig(document, 'git');
     assertDomainsAvailable(config.config, [this.controlPlaneHost]);
-    const repository = { ...location, fullName: read.fullName, commitSha: read.commitSha };
     return this.scoped(context, 'deploy.run', target, async () => {
       const created = await this.store.create(
         target,
@@ -116,7 +139,15 @@ export class ApplicationCommands {
           'An application with this name already exists in the environment.',
         );
       await this.accept(resourceActor(context), created, now);
-      await this.audit('created', resourceActor(context), created, now, undefined, read.commitSha);
+      await this.audit(
+        'created',
+        resourceActor(context),
+        created,
+        now,
+        undefined,
+        // No commit holds a configuration still to be written: the one that does is audited then.
+        repository.pending ? undefined : repository.commitSha,
+      );
       return created;
     });
   }
@@ -136,8 +167,8 @@ export class ApplicationCommands {
 
   /**
    * Makes a configuration read from the repository the application's, with the commit it was read
-   * at and the repository's current name, as the system, in the caller's tenant transaction (ADR
-   * 0031). The same configuration at the same commit changes nothing. The name stays the
+   * at and the repository's current name, in the caller's tenant transaction (ADR 0031): as the
+   * system for a push, or as `actor`, whose permission the caller checked. The same configuration at the same commit changes nothing. The name stays the
    * application's, and a domain another application claims is refused, as for any configuration.
    * Answers the application locked, with whether its environment is protected now; `moved` when
    * another push changed it since `listed` was read, before GitHub was asked.
@@ -147,6 +178,7 @@ export class ApplicationCommands {
     listed: Application,
     read: RepositoryConfig,
     now = new Date(),
+    actor: Actor = SYSTEM_ACTOR,
   ): Promise<RepositoryFollower | 'moved'> {
     if (listed.source !== 'git' || !(await this.store.lock(listed)))
       throw new NotFoundError('application');
@@ -177,9 +209,10 @@ export class ApplicationCommands {
     const configSha = sha256(config.canonical);
     const changed = configSha !== current.configSha;
     // The same configuration at another commit, or under the repository's new name, is recorded
-    // too: a release made from it names that commit.
+    // too: a release made from it names that commit. So is the branch's first file (ADR 0039).
     if (
       !changed &&
+      !current.repository.pending &&
       current.repository.commitSha === read.commitSha &&
       current.repository.fullName === read.fullName
     )
@@ -197,8 +230,8 @@ export class ApplicationCommands {
         'application_config_changed',
         'The configuration changed meanwhile; reload it and retry.',
       );
-    if (changed) await this.accept(SYSTEM_ACTOR, updated, now);
-    await this.audit('updated', SYSTEM_ACTOR, updated, now, current.configSha, read.commitSha);
+    if (changed) await this.accept(actor, updated, now);
+    await this.audit('updated', actor, updated, now, current.configSha, read.commitSha);
     return { application: updated, protectedEnvironment: follower.protectedEnvironment };
   }
 
@@ -283,8 +316,8 @@ export class ApplicationCommands {
   }
 
   /**
-   * Where the application's domains point, and whether they reach a node running it (PLAN
-   * M3.6b1). The application and its hosts are read in one tenant transaction; the lookups run
+   * Where the application's domains and its automatic addresses (ADR 0039) point, and whether they
+   * reach a node running it (PLAN M3.6b1). The application and its hosts are read in one tenant transaction; the lookups run
    * outside it.
    */
   async domains(
@@ -293,7 +326,7 @@ export class ApplicationCommands {
     applicationId: string,
     now = new Date(),
   ): Promise<DomainStatus[]> {
-    const { application, hosts, readings } = await this.scoped(
+    const { application, automatic, hosts, readings } = await this.scoped(
       context,
       'environment.read',
       target,
@@ -302,6 +335,7 @@ export class ApplicationCommands {
         if (!found) throw new NotFoundError('application');
         return {
           application: found,
+          automatic: await this.store.automaticAddresses(found),
           hosts: await this.store.hosts(found),
           readings: await this.certificates.forApplication(
             found.organizationId,
@@ -311,17 +345,28 @@ export class ApplicationCommands {
         };
       },
     );
+    // One that the configuration has listed since is a domain like another.
+    const listed = (application.config.domains ?? []).map((hostname) => ({
+      hostname,
+      automatic: false,
+      https: true,
+    }));
+    const names = new Set(listed.map(({ hostname }) => hostname));
+    const given = automatic.filter(({ hostname }) => !names.has(hostname));
     return Promise.all(
-      (application.config.domains ?? []).map(async (hostname) => ({
-        ...domainDns(
-          hostname,
-          await this.resolver.addresses(hostname),
-          isPublicAddress,
-          hosts,
-          now,
-        ),
-        certificate: readings.get(hostname),
-      })),
+      [...listed, ...given.map((address) => ({ ...address, automatic: true }))].map(
+        async ({ hostname, ...served }) => ({
+          ...domainDns(
+            hostname,
+            await this.resolver.addresses(hostname),
+            isPublicAddress,
+            hosts,
+            now,
+          ),
+          ...served,
+          certificate: readings.get(hostname),
+        }),
+      ),
     );
   }
 

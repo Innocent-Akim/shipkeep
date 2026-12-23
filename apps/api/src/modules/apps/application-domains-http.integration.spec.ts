@@ -3,19 +3,15 @@ import { ContainerStatus_State, StateReportSchema } from '@shipkeep/proto-ts';
 import { Client } from 'pg';
 import { v7 as uuidv7 } from 'uuid';
 
+import { CONTROL_PLANE_HOST } from '../../platform/config/control-plane-host';
+import { DOMAIN_RESOLVER, type DomainResolver } from '../../platform/net/domain-resolver';
 import { PrismaUnitOfWork } from '../../platform/prisma/prisma-unit-of-work';
 import { enrollTestNode } from '../../testing/enroll-test-node';
 import { tenantHttpFixture } from '../../testing/tenant-http';
 import { AllocationObservations } from '../deployments/application/allocation-observations';
 import { PIPELINE_STORE, type PipelineStore } from '../deployments/application/ports';
 
-import {
-  APPLICATION_STORE,
-  type ApplicationStore,
-  CONTROL_PLANE_HOST,
-  DOMAIN_RESOLVER,
-  type DomainResolver,
-} from './application/ports';
+import { APPLICATION_STORE, type ApplicationStore } from './application/ports';
 
 /** Fixed answers instead of the host's resolver; `undefined` is a failed lookup. */
 const ANSWERS: Readonly<Record<string, readonly string[] | undefined>> = {
@@ -178,6 +174,7 @@ describe('application domains over HTTP', () => {
             nodeId,
             container: 'sk-moving-from-0',
             port: 3000,
+            route: { hosts: [], tls: 'auto' },
             cpuMillis: 0,
             memoryBytes: 0,
           },
@@ -334,6 +331,7 @@ describe('application domains over HTTP', () => {
             nodeId,
             container: 'sk-relisted-0',
             port: 3000,
+            route: { hosts: [], tls: 'auto' },
             cpuMillis: 0,
             memoryBytes: 0,
           },
@@ -415,19 +413,25 @@ describe('application domains over HTTP', () => {
       .expect(201);
     const releaseId = (queued.body as { release: { id: string } }).release.id;
     const place = (index: number, nodeId: string, container: string) =>
-      fixture.app
-        .get(PrismaUnitOfWork)
-        .runTenant(fixture.organizationId, () =>
-          fixture.app
-            .get<PipelineStore>(PIPELINE_STORE)
-            .place(
-              fixture.organizationId,
-              applicationId,
-              releaseId,
-              [{ index, nodeId, container, port: 3000, cpuMillis: 0, memoryBytes: 0 }],
-              new Date(),
-            ),
-        );
+      fixture.app.get(PrismaUnitOfWork).runTenant(fixture.organizationId, () =>
+        fixture.app.get<PipelineStore>(PIPELINE_STORE).place(
+          fixture.organizationId,
+          applicationId,
+          releaseId,
+          [
+            {
+              index,
+              nodeId,
+              container,
+              port: 3000,
+              route: { hosts: [], tls: 'auto' },
+              cpuMillis: 0,
+              memoryBytes: 0,
+            },
+          ],
+          new Date(),
+        ),
+      );
     const observe = (nodeId: string, name: string, state: ContainerStatus_State) =>
       fixture.app
         .get(AllocationObservations)

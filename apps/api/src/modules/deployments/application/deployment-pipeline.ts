@@ -44,6 +44,7 @@ import {
   plan,
   recovery,
 } from '../domain/pipeline';
+import { spreadOut, waitsForPort } from '../domain/port-check';
 import type { DeploymentRecord, Release } from '../domain/release';
 import { releaseVolumes, restoredSet, type RestoredVolume } from '../domain/volumes';
 import {
@@ -74,6 +75,7 @@ import {
   VOLUME_COPIES,
   type VolumeCopies,
 } from './ports';
+import { ApplicationRoutes } from './application-routes';
 import { ApplicationVolumes } from './application-volumes';
 import { placeRelease } from './release-placement';
 import { VolumeRestoring } from './volume-restoring';
@@ -142,6 +144,7 @@ export class DeploymentPipeline {
     @Inject(VOLUME_COPIES) private readonly copies: Pick<VolumeCopies, 'pausing'>,
     private readonly restoring: VolumeRestoring,
     @Inject(SERVER_IMAGE_CLEANING) private readonly images: ServerImageCleaning,
+    private readonly routes: ApplicationRoutes,
   ) {}
 
   /**
@@ -408,9 +411,8 @@ export class DeploymentPipeline {
     const previous = replaced.filter((a) => !a.serverRemoved);
     const ownReplicas =
       stopping || maintenance ? [] : allocations.filter((a) => a.releaseId === release.id);
-    // The route before this deployment matched the hostnames of the release it served: the newest
-    // of the previous replicas', read from that release, which never changes (issue #485). A
-    // maintenance change keeps the release, and so its hostnames.
+    // The release that serves: the newest of the previous replicas'. Their routes are the ones to
+    // put back (issue #485). A maintenance change keeps the release.
     const servedBy = maintenance ? release : await this.newestRelease(previous, release.id);
     const restoring =
       deployment.trigger === 'restore' ? await this.restoring.volumes.of(deployment.id) : [];
@@ -447,7 +449,6 @@ export class DeploymentPipeline {
           ? ownReplicas.filter((a) => !a.serverRemoved)
           : ownReplicas,
         previous,
-        previousHosts: [...(servedBy?.config.domains ?? [])],
         serving: previous.filter((a) => a.releaseId === servedBy?.id),
         servingHealth: servedBy ? servingHealth(servedBy) : null,
         volumes: releaseVolumes(release.config, volumes, ownReplicas[0]?.nodeId, restoring),
@@ -512,11 +513,13 @@ export class DeploymentPipeline {
         { nodes, load, now },
       );
       if ('failure' in placed) return this.failInTransaction(loaded, placed.failure, now);
-      const allocations = placed.nodes.map((node, index) => ({
+      const routed = await this.routes.on(application, config, placed.nodes, now);
+      const allocations = routed.map(({ node, route }, index) => ({
         index,
         nodeId: node.id,
         container: containerName(application, context.release.number, index),
         port: config.run?.port ?? 0,
+        route,
         // What placement reserved, which is also what the container plan enforces.
         ...placed.resources,
       }));
@@ -610,17 +613,24 @@ export class DeploymentPipeline {
         logins,
         expiresAt: deadline,
         withoutDockerHub: logins.has(DOCKER_HUB_SERVER)
-          ? await this.agentsBeforeDockerHubRule(loaded.application.organizationId)
+          ? await this.agentsThat(loaded, (version) => !acceptsDockerHubCredentials(version))
           : new Set(),
       };
     } catch (error: unknown) {
       if (!isDomainError(error)) throw error;
       return { failure: error.message, queued: false };
     }
+    const impatient = steps.some((step) => step.kind === 'health_check')
+      ? await this.agentsThat(loaded, (version) => !waitsForPort(version))
+      : new Set<string>();
     // Whether this call queued the build, with the token it carries: one already queued keeps its
     // own token.
     let queued = false;
-    for (const step of steps) {
+    for (const planned of steps) {
+      const step =
+        planned.kind === 'health_check' && impatient.has(planned.nodeId)
+          ? { ...planned, health: spreadOut(planned.health) }
+          : planned;
       let action: ReturnType<typeof agentAction>;
       try {
         action =
@@ -670,13 +680,14 @@ export class DeploymentPipeline {
     return logins;
   }
 
-  /** Nodes whose agent would refuse a pull that carries Docker Hub credentials (ADR 0019). */
-  private async agentsBeforeDockerHubRule(organizationId: string): Promise<Set<string>> {
-    const nodes = await this.pipeline.nodes(organizationId);
+  /** The organization's nodes whose agent has a version of which this is true. */
+  private async agentsThat(
+    { application }: Loaded,
+    applies: (version: unknown) => boolean,
+  ): Promise<Set<string>> {
+    const nodes = await this.pipeline.nodes(application.organizationId);
     return new Set(
-      nodes
-        .filter((node) => !acceptsDockerHubCredentials(node.facts['agent_version']))
-        .map((node) => node.id),
+      nodes.filter((node) => applies(node.facts['agent_version'])).map((node) => node.id),
     );
   }
 
@@ -906,12 +917,13 @@ export class DeploymentPipeline {
 }
 
 /**
- * The health check of the release that serves. One that cannot be read counts as none: it must
- * never keep that release from coming back.
+ * The health check of the release that serves, for its replicas that have a route: no other one is
+ * checked again. One that cannot be read counts as none: it must never keep that release from
+ * coming back.
  */
 function servingHealth(release: Release): HealthPlan | null {
   try {
-    return healthPlan(release.config);
+    return healthPlan(release.config, true);
   } catch (error: unknown) {
     if (!isDomainError(error)) throw error;
     return null;

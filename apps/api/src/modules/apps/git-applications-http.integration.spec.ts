@@ -10,6 +10,7 @@ import {
   type GithubManifests,
 } from '../git/application/ports';
 import type { TokenScope } from '../git/domain/github-api';
+import { ApiTokenCommands } from '../identity/application/api-token-commands';
 import { noGithubWrites } from '../../testing/github-writes';
 
 /** A key-shaped value that is no key, put together here so that no scanner reads the source as one. */
@@ -77,6 +78,21 @@ describe('applications from a GitHub repository over HTTP', () => {
       ),
     branchHead: (_token, _fullName, branch) =>
       Promise.resolve(branch === 'main' ? HEAD : undefined),
+    tree: () =>
+      Promise.resolve({
+        files: new Map([
+          ['api/Dockerfile', 40],
+          ['api/.env.example', 40],
+          ['web/package.json', 2],
+        ]),
+        whole: true,
+      }),
+    text: (_token, fullName, path, commit) => {
+      read.push(`${fullName}:${path}@${commit}`);
+      return Promise.resolve(
+        path === 'api/Dockerfile' ? 'FROM node:22\nEXPOSE 3000\n' : 'API_KEY=a-real-key\n',
+      );
+    },
     file: (_token, fullName, path, commit) => {
       read.push(`${fullName}:${path}@${commit}`);
       return Promise.resolve(files[path]);
@@ -229,6 +245,96 @@ describe('applications from a GitHub repository over HTTP', () => {
     expect(stored.rows).toEqual([
       { installation_id: '21', repository: 'acme-corp/billing-renamed', commit_sha: HEAD },
     ]);
+  });
+
+  it('proposes the shipkeep.yml of a repository, written nowhere (ADR 0039)', async () => {
+    const propose = (body: object, actor: 'owner' | 'outsider' = 'owner') =>
+      fixture.post(`${fixture.root}/repository-proposals`, actor, {
+        installationId: 21,
+        repositoryId: 501,
+        ...body,
+      });
+    const before = await auditLog().count();
+    const first = await propose({}).expect(200);
+    expect(first.body).toMatchObject({
+      repository: 'acme-corp/billing-renamed',
+      branch: 'main',
+      commitSha: HEAD,
+      whole: true,
+      candidates: [
+        { directory: 'api', configured: false, dockerfiles: ['Dockerfile'] },
+        { directory: 'web', language: 'node' },
+      ],
+      proposal: null,
+    });
+    const chosen = await propose({ directory: 'api' }).expect(200);
+    expect((chosen.body as { proposal: unknown }).proposal).toMatchObject({
+      configPath: 'api/shipkeep.yml',
+      variables: ['API_KEY'],
+      config: { name: 'api', run: { port: 3000 }, secrets: ['API_KEY'] },
+    });
+    // The values of an example are read, and never answered.
+    expect(JSON.stringify(chosen.body)).not.toMatch(/a-real-key|ghs_/);
+    expect(scopes.at(-1)?.scope).toEqual({
+      repositoryIds: [501],
+      permissions: { contents: 'read', metadata: 'read' },
+    });
+    expect(revoked).toHaveLength(scopes.length);
+    expect(await auditLog().count()).toBe(before);
+
+    const asked = scopes.length;
+    await propose({}, 'outsider').expect(404);
+    const [, projectId, , environmentId] = fixture.environment.split('/').slice(-4);
+    await propose({ projectId, environmentId }, 'outsider').expect(404);
+    await propose({ projectId }, 'outsider').expect(404);
+    for (const body of [
+      { projectId: 'x' },
+      { environmentId },
+      { projectId: 'x', environmentId },
+      { directory: null },
+      { dockerfile: '' },
+      { branch: 7 },
+      { repositoryId: '501' },
+      { url: 'https://example.com' },
+    ])
+      await propose(body).expect(400);
+    expect(scopes).toHaveLength(asked);
+    await propose({ projectId, environmentId }).expect(200);
+    await propose({ projectId }).expect(200);
+
+    // A token needs both: what reads the organization, and what deploys to the environment (ADR 0040).
+    const { organizationId } = fixture;
+    const deploys = { permission: 'deploy.run', organizationId, projectId, environmentId };
+    const reads = { permission: 'organization.read', organizationId };
+    const creates = { permission: 'environment.create', organizationId, projectId };
+    const proposeWith = async (tokenScopes: object[], body: object) => {
+      const { token } = await fixture.app
+        .get(ApiTokenCommands)
+        .create(
+          fixture.owner,
+          { name: 'Assistant', expiresAt: new Date(Date.now() + 3_600_000), scopes: tokenScopes },
+          fixture.password,
+          {},
+        );
+      return fixture
+        .http()
+        .post(`${fixture.root}/repository-proposals`)
+        .set('Authorization', `Bearer ${token.expose()}`)
+        .send({ installationId: 21, repositoryId: 501, ...body });
+    };
+    const target = { projectId, environmentId };
+    expect((await proposeWith([reads, deploys], target)).status).toBe(200);
+    expect((await proposeWith([reads], target)).status).toBe(403);
+    expect((await proposeWith([deploys], target)).status).toBe(403);
+    // Without an environment it asks for one to come, or for a project: neither is in these scopes.
+    expect((await proposeWith([reads, deploys], { projectId })).status).toBe(403);
+    expect((await proposeWith([reads, creates], { projectId })).status).toBe(200);
+    expect((await proposeWith([reads, deploys], {})).status).toBe(403);
+    await propose({ directory: '../..' })
+      .expect(400)
+      .expect((response) => {
+        expect(response.body).toMatchObject({ code: 'repository_directory_unknown' });
+      });
   });
 
   it('keeps every repository column of a Git application set, and none of an image one', async () => {

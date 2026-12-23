@@ -41,6 +41,10 @@ export const shipkeepSchema = {
     "domains": {
       "$ref": "#/$defs/domains"
     },
+    "auto_domain": {
+      "description": "Gives the application an address on each server that runs it, without a DNS record of its own (ADR 0039), false by default. HTTPS under the server's domain for applications. On a server without one, and without domains here, a test address in plain HTTP. The application's page shows it.",
+      "type": "boolean"
+    },
     "env": {
       "$ref": "#/$defs/env"
     },
@@ -77,7 +81,7 @@ export const shipkeepSchema = {
       }
     },
     {
-      "description": "Compose application. Containers come from the Compose file; build, run, release, resources and scale do not apply.",
+      "description": "Compose application. Containers come from the Compose file; build, run, release, resources, scale and auto_domain do not apply.",
       "required": [
         "compose"
       ],
@@ -106,6 +110,11 @@ export const shipkeepSchema = {
           {
             "required": [
               "scale"
+            ]
+          },
+          {
+            "required": [
+              "auto_domain"
             ]
           }
         ]
@@ -317,14 +326,12 @@ export const shipkeepSchema = {
       ]
     },
     "healthcheck": {
+      "description": "What a new replica must answer before it gets traffic. Without it, an application with a domain waits for run.port to open, at most 2 minutes, and one without a domain waits for nothing.",
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "path"
-      ],
       "properties": {
         "path": {
-          "description": "HTTP GET path; 2xx and 3xx are healthy. No space, # or backslash.",
+          "description": "HTTP GET path; 2xx and 3xx are healthy. No space, # or backslash. Without it, the check is that run.port opens.",
           "type": "string",
           "pattern": "^/",
           "maxLength": 2048
@@ -393,7 +400,7 @@ export const shipkeepSchema = {
       }
     },
     "resources": {
-      "description": "Limits of each container. cpu and memory are also what placement reserves on the node; disk bounds what the container writes to its own filesystem (its writable layer), measured by the agent, which stops a container above it (ADR 0022). A limit left out is 1 CPU, 512Mi of memory, or 1Gi of disk.",
+      "description": "Limits of each container. Placement keeps the memory and a quarter of the cpu free for it on the node, so containers that are busy together share the CPU; a cpu above what the node has is refused (ADR 0041). disk bounds what the container writes to its own filesystem (its writable layer), measured by the agent, which stops a container above it (ADR 0022). A limit left out is 1 CPU, 512Mi of memory, or 1Gi of disk.",
       "type": "object",
       "additionalProperties": false,
       "properties": {

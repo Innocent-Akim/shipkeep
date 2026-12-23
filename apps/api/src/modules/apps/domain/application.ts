@@ -3,7 +3,7 @@ import { ConflictError, InvalidInputError } from '@shipkeep/domain';
 
 import { backupCron } from '../../backups/domain/backup-schedule';
 import { type NodeStatus, observedStatus } from '../../fleet/domain/node';
-import { canonicalIpAddress } from '../../fleet/domain/node-address';
+import { answersAmong, type DnsAnswers, dnsAnswers } from '../../fleet/domain/node-address';
 
 /**
  * Sources the control plane can deploy today: an image named in the stored configuration, or a
@@ -27,6 +27,39 @@ export interface ApplicationRepository {
   readonly configPath: string;
   /** The commit the configuration was last read from: a release of it records the same. */
   readonly commitSha: string;
+  /** While the branch does not hold the file yet: absent for every other application. */
+  readonly pending?: PendingConfigFile;
+}
+
+/**
+ * Where the first shipkeep.yml of an application deployed in one click stands until the branch it
+ * follows holds it (ADR 0039, section 2):
+ * - `writing`: GitHub has not answered yet;
+ * - `refused`: it was not written, for the reason `refusal` names;
+ * - `proposed`: it is in a pull request, whose head commit holds it.
+ */
+export interface PendingConfigFile {
+  readonly state: 'writing' | 'refused' | 'proposed';
+  /** The refusal's stable code, when refused. */
+  readonly refusal: string | null;
+  /** The pull request that proposed it last: kept while it is proposed again. */
+  readonly pullRequest: number | null;
+}
+
+/** Whether a commit of the repository holds the file: what runs is always one that does. */
+export function holdsConfigFile(repository: Pick<ApplicationRepository, 'pending'>): boolean {
+  return !repository.pending || repository.pending.pullRequest !== null;
+}
+
+/** Refuses to deploy an application whose file was never written: no commit holds it. */
+export function assertConfigFileWritten({ repository }: Pick<Application, 'repository'>): void {
+  if (repository && !holdsConfigFile(repository))
+    throw new ConflictError(
+      'repository_config_missing',
+      repository.pending?.state === 'writing'
+        ? 'Its shipkeep.yml is still being written to the repository. Try again in a moment.'
+        : 'Its shipkeep.yml is not in the repository yet: write it again, or add it there.',
+    );
 }
 
 /** Largest stored configuration, as canonical JSON. Matches the agent-bound action size budget. */
@@ -245,9 +278,6 @@ function sortKeys(value: unknown): unknown {
   return value;
 }
 
-/** Where a domain points, as far as the control plane may say (SPEC 8, PLAN M3.6a). */
-export type DomainDnsStatus = 'public' | 'private' | 'none' | 'unknown';
-
 /**
  * Whether a domain's answers reach a node running the application (PLAN M3.6b1):
  * - `serving`: every answer is a declared public address of such a node;
@@ -266,11 +296,8 @@ export interface ApplicationHost {
   readonly publicAddresses: readonly string[];
 }
 
-export interface DomainDns {
+export interface DomainDns extends DnsAnswers {
   readonly hostname: string;
-  readonly status: DomainDnsStatus;
-  /** Public addresses only: answers about internal names must not reach tenants. */
-  readonly addresses: readonly string[];
   /** Says whether the domain reaches the application, never which node addresses were compared. */
   readonly match: DomainMatch;
 }
@@ -283,11 +310,11 @@ export function domainDns(
   hosts: readonly ApplicationHost[],
   now: Date,
 ): DomainDns {
-  const match = domainMatch(addresses, hosts, now);
-  if (!addresses) return { hostname, status: 'unknown', addresses: [], match };
-  if (!addresses.length) return { hostname, status: 'none', addresses: [], match };
-  const visible = addresses.filter(isPublic);
-  return { hostname, status: visible.length ? 'public' : 'private', addresses: visible, match };
+  return {
+    hostname,
+    ...dnsAnswers(addresses, isPublic),
+    match: domainMatch(addresses, hosts, now),
+  };
 }
 
 /**
@@ -307,11 +334,10 @@ export function domainMatch(
   if (!serving.length) return 'not_running';
   if (!answers) return 'unknown';
   if (!answers.length) return 'elsewhere';
-  const declared = new Set(serving.flatMap((host) => host.publicAddresses));
-  const matched = answers.filter((answer) => {
-    const canonical = canonicalIpAddress(answer);
-    return canonical !== undefined && declared.has(canonical);
-  }).length;
+  const matched = answersAmong(
+    answers,
+    serving.flatMap((host) => host.publicAddresses),
+  );
   if (matched === answers.length) return 'serving';
   // An unmatched answer may be the address of a running node nobody declared.
   if (serving.some((host) => !host.publicAddresses.length)) return 'unknown';

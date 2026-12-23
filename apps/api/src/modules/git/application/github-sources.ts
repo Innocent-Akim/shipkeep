@@ -2,16 +2,18 @@ import { Inject, Injectable, ServiceUnavailableException } from '@nestjs/common'
 import { ConflictError, InvalidInputError, type Secret } from '@shipkeep/domain';
 
 import type {
+  ChangePullRequest,
   RepositoryConfig,
   RepositoryConfigChange,
   RepositoryConfigFile,
   RepositoryLocation,
+  RepositoryLook,
   RepositorySource,
   ShownStatus,
   WriteFence,
   WrittenConfigChange,
 } from '../../apps/application/ports';
-import { configFileChanged } from '../../apps/domain/config-file';
+import { configFileChanged, configFileExists } from '../../apps/domain/config-file';
 import {
   ChangeLookupIncomplete,
   ChangePartlyWritten,
@@ -132,6 +134,54 @@ export class GithubSources implements RepositorySource {
     }
   }
 
+  async look<T>(
+    organizationId: string,
+    location: { installationId: number; repositoryId: number; branch?: string },
+    reader: (look: RepositoryLook) => Promise<T>,
+  ): Promise<T> {
+    if (location.branch !== undefined && !validBranch(location.branch))
+      throw new InvalidInputError('invalid_branch', 'This is not a branch name Git allows.');
+    const lapses = Date.now() + LOOK_MS;
+    const { token } = await this.mint(organizationId, location);
+    try {
+      const repository = await this.github.repository(
+        token,
+        location.installationId,
+        location.repositoryId,
+      );
+      if (!repository) throw unreachable();
+      const { fullName } = repository;
+      const branch = location.branch ?? repository.defaultBranch;
+      const commitSha = await this.github.branchHead(token, fullName, branch);
+      if (!commitSha)
+        throw new InvalidInputError(
+          'github_branch_not_found',
+          'This branch does not exist in the repository.',
+          { branch },
+        );
+      const { files, whole } = await this.github.tree(token, fullName, commitSha);
+      let read = 0;
+      return await reader({
+        fullName,
+        branch,
+        commitSha,
+        files: files.keys(),
+        whole,
+        text: async (path) => {
+          // The size is known before the file is asked for: a large one costs nothing.
+          if ((files.get(path) ?? Infinity) > MAX_LOOK_BYTES) return undefined;
+          if (++read > MAX_LOOK_FILES || Date.now() > lapses)
+            throw new ServiceUnavailableException(
+              'Reading this repository took too long. Try again in a moment.',
+            );
+          return this.github.text(token, fullName, path, commitSha, MAX_LOOK_BYTES);
+        },
+      });
+    } finally {
+      await this.github.revoke(token);
+    }
+  }
+
   async writeConfig(
     organizationId: string,
     location: RepositoryLocation,
@@ -179,7 +229,8 @@ export class GithubSources implements RepositorySource {
           { branch: location.branch },
         );
       const current = await this.github.fileAt(token, fullName, location.configPath, head);
-      if (current?.blobSha !== change.blobSha) throw configFileChanged();
+      const moved = () => (change.blobSha === null ? configFileExists() : configFileChanged());
+      if ((current?.blobSha ?? null) !== change.blobSha) throw moved();
       const message = `${change.title}\n\n${change.body}\n\n${marker}`;
       const file = {
         path: location.configPath,
@@ -197,7 +248,7 @@ export class GithubSources implements RepositorySource {
         // Refused: the file changed meanwhile, or a rule protects the branch. On an unchanged
         // file the change becomes a pull request, the more reversible (ADR 0031).
         const now = await this.github.fileAt(token, fullName, location.configPath, location.branch);
-        if (now?.blobSha !== change.blobSha) throw configFileChanged();
+        if ((now?.blobSha ?? null) !== change.blobSha) throw moved();
       }
       inTime();
       const created = await this.github.createBranch(token, fullName, branch, head);
@@ -334,6 +385,38 @@ export class GithubSources implements RepositorySource {
             url: `https://github.com/${fullName}/commit/${commit}`,
           }
         : undefined;
+    } finally {
+      await this.github.revoke(token);
+    }
+  }
+
+  async changePullRequest(
+    organizationId: string,
+    location: RepositoryLocation,
+    changeId: string,
+  ): Promise<ChangePullRequest | undefined> {
+    if (!validBranch(location.branch) || !CHANGE_ID.test(changeId)) return undefined;
+    const { token } = await this.mint(organizationId, location, LOOKUP);
+    try {
+      const repository = await this.github.repository(
+        token,
+        location.installationId,
+        location.repositoryId,
+      );
+      if (!repository) throw unreachable();
+      const pull = await this.github.pullRequestFrom(
+        token,
+        repository.fullName,
+        changeBranch(changeId),
+        location.branch,
+      );
+      return (
+        pull && {
+          number: pull.number,
+          url: pull.url,
+          state: pull.merged ? 'merged' : pull.state,
+        }
+      );
     } finally {
       await this.github.revoke(token);
     }
@@ -492,6 +575,11 @@ function changeBranch(changeId: string): string {
 /** The commits a lookup reads since a change's base, at most (ADR 0036), and how many a page has. */
 const MAX_LOOKUP_COMMITS = 250;
 const COMMIT_PAGE = 100;
+
+/** What one look at a repository reads at most (ADR 0039): files, bytes of each, and time. */
+const MAX_LOOK_FILES = 20;
+const MAX_LOOK_BYTES = 64 * 1024;
+const LOOK_MS = 20_000;
 
 /** What reading a repository's file needs, and what writing a change of it needs (ADR 0031). */
 const READ: TokenScope['permissions'] = { contents: 'read', metadata: 'read' };

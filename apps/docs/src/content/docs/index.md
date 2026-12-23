@@ -6,7 +6,7 @@ description: Shipkeep deploys applications on servers you own, without leaving t
 Shipkeep is a self-hosted platform that deploys applications to servers you own. You describe each application in a `shipkeep.yml` file, and Shipkeep places it on your servers, routes its domain over HTTPS, and keeps a history of its releases to roll back to.
 
 :::caution[A prerelease]
-Shipkeep is in development. Its prereleases, on the [releases page](https://github.com/shipkeepdev/shipkeep/releases), can be installed to try it, on servers you can afford to lose. It deploys container images, and GitHub repositories built with a Dockerfile, Railpack or Nixpacks. It runs end to end in a test lab, and a control plane runs on a real server; applications on real servers are being tried now. To try a prerelease and say what you found, see [Test a prerelease](/start/test-a-prerelease/). The [README](https://github.com/shipkeepdev/shipkeep#what-works-today) lists what works today, and [Install](/start/install/#what-has-been-tested) says what was tested.
+Shipkeep is in beta. Its prereleases, on the [releases page](https://github.com/shipkeepdev/shipkeep/releases), install on a fresh Ubuntu 24.04 server. A beta can still have a bug that loses data, so keep backups. It deploys container images, and GitHub repositories built with a Dockerfile, Railpack or Nixpacks. It runs on real servers at three hosting providers: a control plane, a server for applications attached to it over the internet, and a single machine installed from scratch. To try a prerelease and say what you found, see [Test a prerelease](/start/test-a-prerelease/). The [README](https://github.com/shipkeepdev/shipkeep#what-works-today) lists what works today, and [Install](/start/install/#what-has-been-tested) says what was tested.
 :::
 
 ## How it works
@@ -36,7 +36,7 @@ The agent runs a closed list of typed actions, such as building or pulling an im
      port: 80
    ```
 
-   Or keep the file in a GitHub repository, with `build.type: dockerfile`, `railpack` or `nixpacks`, and Shipkeep builds the image from it.
+   Or choose a GitHub repository: Shipkeep proposes the file, with `build.type: dockerfile` or `railpack`, and builds the image from the repository.
 
 3. [Deploy it](/start/first-deployment/) from the web UI or with the `shipkeep` CLI, or [from GitHub](/guides/deploy-from-github/) on every push, then follow each step until it is live.
 
@@ -47,6 +47,9 @@ Every change is recorded in the audit log. Anything destructive, such as deletin
 - [Install](/start/install/) the control plane, on one machine or on several.
 - [First deployment](/start/first-deployment/), from the web UI or the CLI.
 - [Deploy from GitHub](/guides/deploy-from-github/): build from a repository and deploy on every push.
+- [Use an AI assistant](/guides/use-an-ai-assistant/): it deploys, explains a failure and rolls back.
 - [Databases](/guides/databases/): create one, connect an application to it, and [back it up](/guides/back-up-and-restore/).
+- [Change an application](/guides/change-an-application/), and [watch it](/guides/watch-an-application/): logs, metrics and a terminal.
 - [Keep files](/guides/application-volumes/) of an application, and move it to another server.
+- [People and roles](/guides/people-and-roles/): who may do what, and the audit log.
 - [Concepts](/concepts/overview/): organizations, projects, environments, servers, releases and deployments.

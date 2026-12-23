@@ -124,6 +124,7 @@ describe('token scope picker', () => {
       'secret.write',
       'volume.delete',
       'database.delete',
+      ...['project.read', 'organization.read'],
     ]);
   });
 
@@ -139,7 +140,9 @@ describe('token scope picker', () => {
     expect(elsewhere()).toContain('With All projects:');
     await choose('token-environment', ENV);
     expect(elsewhere()).not.toContain('With an environment:');
-    expect(elsewhere()).toContain('With a project and All environments: Read projects');
+    // What it can read above it is offered, and not said to be elsewhere.
+    expect(elsewhere()).toContain('With a project and All environments: Change project settings');
+    expect(elsewhere()).toContain('With All projects: Change organization settings');
   });
 
   it('never keeps a permission the chosen level does not offer', async () => {
@@ -155,6 +158,90 @@ describe('token scope picker', () => {
         { permission: 'deploy.run', organizationId: ORG, projectId: PROJECT, environmentId: ENV },
       ],
     });
+  });
+
+  it('lets a token read above its environment, each level by its own name (ADR 0040)', async () => {
+    await create();
+    await choose('token-organization', ORG);
+    await choose('token-project', PROJECT);
+    await choose('token-environment', ENV);
+    for (const permission of ['deploy.run', 'project.read', 'organization.read'])
+      await tick(`token-permission-${permission}`);
+    expect(grant()).toEqual({
+      scopes: [
+        { permission: 'deploy.run', organizationId: ORG, projectId: PROJECT, environmentId: ENV },
+        { permission: 'project.read', organizationId: ORG, projectId: PROJECT },
+        { permission: 'organization.read', organizationId: ORG },
+      ],
+    });
+    // Tied to its project, it stays inside: the API would refuse the whole token.
+    await tick('token-bound');
+    expect(offered()).not.toContain('organization.read');
+    expect(grant()?.scopes.map((scope) => scope.permission)).toEqual([
+      'deploy.run',
+      'project.read',
+    ]);
+    // Back on the whole project, nothing of the environment is left.
+    await choose('token-environment', '');
+    expect(grant()?.scopes).toEqual([
+      { permission: 'project.read', organizationId: ORG, projectId: PROJECT },
+    ]);
+  });
+
+  it('selects in one click what an assistant needs, and nothing more', async () => {
+    const preset = () => element().querySelector<HTMLButtonElement>('#token-assistant');
+    const said = () => element().querySelector('#token-assistant-selected')?.textContent.trim();
+    await create();
+    await choose('token-organization', ORG);
+    await choose('token-project', PROJECT);
+    // An assistant works in one environment: there is nothing to select before it is chosen.
+    expect(preset()).toBeNull();
+    await choose('token-environment', ENV);
+    expect(grant()).toEqual({ scopes: [] });
+    await tick('token-permission-secret.write');
+    preset()?.click();
+    await settle();
+    expect(grant()?.scopes.map((scope) => scope.permission)).toEqual([
+      'environment.read',
+      'deploy.run',
+      'project.read',
+      'organization.read',
+    ]);
+    expect(said()).toContain('Selected.');
+    // One that only reads: the choice stays the person's, and the sentence goes with the preset.
+    await tick('token-permission-deploy.run');
+    expect(grant()?.scopes.map((scope) => scope.permission)).toEqual([
+      'environment.read',
+      'project.read',
+      'organization.read',
+    ]);
+    expect(said()).toBe('');
+  });
+
+  it('says what an assistant loses when its token is tied to the project', async () => {
+    const said = () => element().querySelector('#token-assistant-selected')?.textContent.trim();
+    const select = async () => {
+      element().querySelector<HTMLButtonElement>('#token-assistant')?.click();
+      await settle();
+    };
+    await create();
+    await choose('token-organization', ORG);
+    await choose('token-project', PROJECT);
+    await choose('token-environment', ENV);
+    await tick('token-bound');
+    expect(said()).toBe('');
+    await select();
+    expect(said()).toContain('cannot read the repositories');
+    expect(grant()?.scopes.map((scope) => scope.permission)).toEqual([
+      'environment.read',
+      'deploy.run',
+      'project.read',
+    ]);
+    // Untied, it is what an assistant needs; tied again after that, it is said again.
+    await tick('token-bound');
+    expect(said()).toContain('Selected.');
+    await tick('token-bound');
+    expect(said()).toContain('cannot read the repositories');
   });
 
   it('ties the token to a project only on request, and forgets that with the project', async () => {
@@ -242,6 +329,7 @@ describe('token scope picker', () => {
       'secret.write',
       'volume.delete',
       'database.delete',
+      ...['project.read', 'organization.read'],
     ]);
   });
 });

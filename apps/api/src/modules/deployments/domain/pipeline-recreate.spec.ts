@@ -59,12 +59,20 @@ const withVolumes: ShipkeepConfig = {
     { name: 'cache', path: '/app/cache' },
   ],
 };
-const replica = (release: number, index: number, nodeId: string): Allocation => ({
+const replica = (
+  release: number,
+  index: number,
+  nodeId: string,
+  hosts: readonly string[] = [],
+): Allocation => ({
   index,
   nodeId,
   container: containerName(APP, release, index),
   port: 3000,
+  route: { hosts, tls: 'auto' },
 });
+const at = (hosts: readonly string[], replicas: readonly Allocation[]): Allocation[] =>
+  replicas.map((there) => ({ ...there, route: { ...there.route, hosts } }));
 /** The release that serves: a replica on a server the new one uses too, and one elsewhere. */
 const PREVIOUS = [replica(1, 0, NODES[0]), replica(1, 1, OLD_NODE)];
 const TASK = containerName(APP, 2, 'release');
@@ -140,10 +148,9 @@ class World {
         commitSha: null,
       },
       allocations: this.allocations,
-      previous: this.previous,
-      previousHosts: this.previousHosts,
-      serving: this.serving,
-      servingHealth: healthPlan(this.config),
+      previous: at(this.previousHosts, this.previous),
+      serving: at(this.previousHosts, this.serving),
+      servingHealth: healthPlan(this.config, true),
       volumes: this.volumes,
       paused: this.paused,
       steps: new Map([...this.outcomes]),
@@ -161,7 +168,7 @@ class World {
         return true;
       case 'place':
         this.allocations = Array.from({ length: decision.replicas }, (_, index) =>
-          replica(2, index, NODES[index % 2] ?? NODES[0]),
+          replica(2, index, NODES[index % 2] ?? NODES[0], this.config.domains),
         );
         return true;
       case 'claim_volumes':
@@ -633,10 +640,9 @@ describe('a recreate deployment (ADR 0038)', () => {
     // It serves as it did before, also when its check fails or nobody heard of its end.
     for (const state of ['failed', 'compensated', 'expired'] as const)
       expect(steps(full, state), state).toEqual(all);
-    // Nothing to wait for without a health check, and no visitor to keep waiting without a route.
-    expect(steps({ ...full, run: { port: 3000 } })).toEqual(
-      all.filter((name) => name !== 'recheck'),
-    );
+    // Without a health check, its port is waited for (ADR 0039, section 4).
+    expect(steps({ ...full, run: { port: 3000 } })).toEqual(all);
+    // No visitor to keep waiting without a route.
     const { domains: _none, ...internal } = full;
     expect(steps(internal)).toEqual(['restart', 'restart']);
   });

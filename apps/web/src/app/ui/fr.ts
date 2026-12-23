@@ -1,12 +1,12 @@
 // French texts of the interface, keyed by the English source text. English is the source language
 // (CLAUDE.md); the French copy comes from the design. A text without an entry shows in English.
 export const FR: Readonly<Record<string, string>> = {
+  ...answersOnAnotherPort(),
   'Add a domain': 'Ajouter un domaine',
-  'Add a label': 'Ajouter un label',
   'Add a secret': 'Ajouter un secret',
   'Add a variable': 'Ajouter une variable',
-  'Answers 2xx or 3xx to GET when the application is ready':
-    'Répond 2xx ou 3xx à GET quand l’application est prête',
+  'Answers 2xx or 3xx to GET when the application is ready. Empty: its port opens':
+    'Répond 2xx ou 3xx à GET quand l’application est prête. Vide : son port s’ouvre',
   'Bad answers in a row': 'Mauvaises réponses d’affilée',
   'Correct shipkeep.yml': 'Corriger shipkeep.yml',
   'Directory of the repository the image is built from':
@@ -26,7 +26,6 @@ export const FR: Readonly<Record<string, string>> = {
     'Les noms seulement. Leurs valeurs se règlent dans l’environnement, sous Variables et secrets',
   'No change yet': 'Aucun changement pour l’instant',
   'node: on as many servers as possible': 'node : sur autant de serveurs que possible',
-  'Only on servers that have all of them': 'Seulement sur les serveurs qui les ont tous',
   'Only on these. Empty: any server': 'Seulement sur ceux-ci. Vide : n’importe quel serveur',
   'Point each one at a server that runs the application: the certificate follows':
     'Faites pointer chacun vers un serveur qui exécute l’application : le certificat suit',
@@ -45,8 +44,8 @@ export const FR: Readonly<Record<string, string>> = {
     'Le fichier du dépôt n’est pas une configuration valide : aucun formulaire ne peut partir de lui.',
   'The one the application listens on, in its container':
     'Celui sur lequel l’application écoute, dans son conteneur',
-  'Without it, a replica gets traffic as soon as it runs':
-    'Sans lui, un réplica reçoit du trafic dès qu’il s’exécute',
+  'Without it, a replica gets traffic as soon as its port opens':
+    'Sans lui, un réplica reçoit du trafic dès que son port s’ouvre',
   'Written in shipkeep.yml, where everybody who reads the file sees them. A password goes in a secret':
     'Écrites dans shipkeep.yml, où tous ceux qui lisent le fichier les voient. Un mot de passe va dans un secret',
   '{engine} keeps its data in memory: {size} of this is for it. Once that is full, it refuses writes and still reads.':
@@ -127,7 +126,6 @@ export const FR: Readonly<Record<string, string>> = {
   'Change the password': 'Changer le mot de passe',
   'changing its password': 'changement du mot de passe',
   'Changing…': 'Changement…',
-  'Choose where images come from': "Choisir d'où viennent les images",
   'Another admin becomes an owner, and you become an admin.':
     'Un autre admin devient propriétaire, et vous devenez admin.',
   'Chosen automatically': 'Choisi automatiquement',
@@ -155,8 +153,6 @@ export const FR: Readonly<Record<string, string>> = {
   'Finish the change': 'Terminer le changement',
   'Four steps. {done} of 4 done.': 'Quatre étapes. {done} sur 4 faites.',
   'From {min} to {max}': 'De {min} à {max}',
-  'From a shipkeep.yml with an image, in an environment of a project.':
-    "Depuis un shipkeep.yml avec une image, dans un environnement d'un projet.",
   GiB: 'Gio',
   'Images built for your applications, kept in the registry of the control plane. At the limit, deployments that build wait until image retention frees space; rollbacks still work.':
     'Images construites pour vos applications, gardées dans le registre du plan de contrôle. À la limite, les déploiements qui construisent attendent que la rétention des images libère de la place ; les retours arrière fonctionnent toujours.',
@@ -412,6 +408,13 @@ export const FR: Readonly<Record<string, string>> = {
     "La base telle qu'elle était n'est pas revenue non plus",
   'What its restore in place replaced stays on a detached volume. The page of its environment lists it until someone deletes it.':
     "Ce que sa restauration en place a remplacé reste sur un volume détaché. La page de son environnement le liste jusqu'à ce que quelqu'un le supprime.",
+  'Select what an AI assistant needs': "Cocher ce qu'il faut à un assistant IA",
+  'Tied to its project, a token cannot read the repositories your organization connected: an assistant then deploys only what runs an image, or exists already.':
+    'Lié à son projet, un jeton ne peut pas lire les dépôts que votre organisation a connectés : un assistant ne déploie alors que ce qui lance une image, ou qui existe déjà.',
+  'Your role does not allow one of these permissions there. Clear those that change something, or ask an administrator.':
+    'Votre rôle ne permet pas ici une de ces permissions. Décochez celles qui modifient quelque chose, ou demandez à un administrateur.',
+  'Selected. For an assistant that only reads, clear “Change applications and deploy them”.':
+    "C'est coché. Pour un assistant qui ne fait que lire, décochez « Modifier les applications et les déployer ».",
   'See it there': "L'y voir",
   'The backup is restored on another server, then the database starts there.':
     'La sauvegarde est restaurée sur un autre serveur, puis la base y démarre.',
@@ -586,8 +589,6 @@ export const FR: Readonly<Record<string, string>> = {
     'Propriété transférée. Vous êtes maintenant admin.',
   'Password or access token': "Mot de passe ou jeton d'accès",
   Port: 'Port',
-  'Public images need nothing. Store a private registry once; Git sources come later.':
-    'Les images publiques ne demandent rien. Enregistrez un registre privé une fois ; les sources Git arrivent plus tard.',
   'Reached at {time}: newer lines are not kept today.':
     "Atteinte à {time} : les lignes plus récentes ne sont pas gardées aujourd'hui.",
   'Read again': 'Relire',
@@ -681,6 +682,12 @@ export const FR: Readonly<Record<string, string>> = {
   'A setup was previously started. Starting again replaces that setup key.':
     'Une configuration a déjà été commencée. La recommencer remplace sa clé de configuration.',
   'API token': "jeton d'API",
+  'assistant (MCP)': 'assistant (MCP)',
+  'command line': 'ligne de commande',
+  'An assistant, through the MCP server of the command line. The program says so itself.':
+    "Un assistant, par le serveur MCP de la ligne de commande. C'est le programme qui le dit.",
+  'The command line. The program says so itself.':
+    "La ligne de commande. C'est le programme qui le dit.",
   'API token details and confirmation': "Détails du jeton d'API et confirmation",
   'API token list': "Liste des jetons d'API",
   'API tokens': 'Jetons API',
@@ -878,7 +885,6 @@ export const FR: Readonly<Record<string, string>> = {
   'Disable two-factor authentication': 'Désactiver la double authentification',
   Disk: 'Disque',
   'Read-only root': 'Racine en lecture seule',
-  'Do nothing automatically': 'Ne rien faire automatiquement',
   'Docker image': 'Image Docker',
   'Dockerfile, Railpack, Nixpacks or image': 'Dockerfile, Railpack, Nixpacks ou image',
   Domain: 'Domaine',
@@ -1393,8 +1399,6 @@ export const FR: Readonly<Record<string, string>> = {
   'Keep the application': "Garder l'application",
   'Keep these somewhere safe outside Shipkeep. They are shown only once and stay here until you confirm you saved them or leave this page.':
     "Gardez-les en lieu sûr, hors de Shipkeep. Ils ne sont affichés qu'une fois et restent ici jusqu'à ce que vous confirmiez les avoir enregistrés ou que vous quittiez cette page.",
-  Kind: 'Type',
-  Labels: 'Étiquettes',
   Language: 'Langue',
   'Last backup': 'Dernière sauvegarde',
   'Last deployment': 'Dernier déploiement',
@@ -1474,8 +1478,6 @@ export const FR: Readonly<Record<string, string>> = {
   'No configuration changes to save.': 'Aucun changement de configuration à enregistrer.',
   'No data for this period yet.': 'Pas encore de données sur cette période.',
   'No deployment yet.': 'Aucun déploiement.',
-  'No domain yet. Add one under domains: in shipkeep.yml.':
-    'Aucun domaine. Ajoutez-en un sous domains: dans shipkeep.yml.',
   'No environment yet': 'Aucun environnement',
   'No environment yet.': 'Aucun environnement.',
   'No event yet.': 'Aucun événement.',
@@ -1556,7 +1558,6 @@ export const FR: Readonly<Record<string, string>> = {
   Permissions: 'Permissions',
   'Persistent storage': 'Stockage persistant',
   Placement: 'Placement',
-  'Placement labels': 'Étiquettes de placement',
   Platform: 'Plateforme',
   'Point each domain at a public address of a server running this application. Administrators set these addresses on the Servers page. Certificates are issued automatically once it answers on ports 80 and 443, and renewed about 30 days before they expire. The certificate shown is the one that expires first among the servers.':
     "Faites pointer chaque domaine vers une adresse publique d'un serveur qui fait tourner l'application. Les administrateurs renseignent ces adresses dans la page Serveurs. Les certificats sont émis automatiquement dès qu'il répond sur les ports 80 et 443, puis renouvelés environ 30 jours avant leur expiration. Le certificat affiché est celui qui expire le premier parmi les serveurs.",
@@ -1571,6 +1572,7 @@ export const FR: Readonly<Record<string, string>> = {
   'expires today': "expire aujourd'hui",
   'expires tomorrow': 'expire demain',
   'no recent reading': 'aucune lecture récente',
+  'not encrypted': 'non chiffrée',
   'renewal late, {n} days left': 'renouvellement en retard, {n} jours restants',
   Preview: 'Preview',
   Previous: 'Précédent',
@@ -1647,7 +1649,6 @@ export const FR: Readonly<Record<string, string>> = {
   Resources: 'Ressources',
   Restart: 'Redémarrer',
   Restore: 'Restaurer',
-  'Restore from backup': 'Restaurer depuis une sauvegarde',
   'Restore in place': 'Restaurer en place',
   Result: 'Résultat',
   Retention: 'Rétention',
@@ -1747,7 +1748,6 @@ export const FR: Readonly<Record<string, string>> = {
   Source: 'Source',
   Spread: 'Répartition',
   'stale lease epoch': 'le serveur a changé de bail entre-temps',
-  Standard: 'Standard',
   'Start again': 'Recommencer',
   'Start command': 'Commande de démarrage',
   'Start period': 'Délai de démarrage',
@@ -1907,6 +1907,7 @@ export const FR: Readonly<Record<string, string>> = {
   Time: 'Heure',
   Timeout: 'Délai',
   'To a new database': 'Vers une nouvelle base',
+  Token: 'Jeton',
   'Token name': 'Nom du jeton',
   'Token pages': 'Pages de jetons',
   'Too many attempts. Wait before trying again.':
@@ -1970,6 +1971,16 @@ export const FR: Readonly<Record<string, string>> = {
     "Les volumes de cette application sont sur {server} : elle ne tourne que là, et ce serveur ne peut pas la prendre maintenant : pas assez d'espace disque libre.",
   'The volumes of this application are on {server}, so it runs only there, and that server cannot take it now: scale.placement.nodes does not name it.':
     'Les volumes de cette application sont sur {server} : elle ne tourne que là, et ce serveur ne peut pas la prendre maintenant : scale.placement.nodes ne le nomme pas.',
+  'No server can run replica {replica} of {replicas}. {server} does not have enough free CPU: a replica reserves {reserved}, a quarter of its limit, and {left} is left. Lower resources.cpu, or place the application on another server.':
+    "Aucun serveur ne peut faire tourner la réplique {replica} sur {replicas}. {server} n'a pas assez de CPU libre : une réplique réserve {reserved}, le quart de sa limite, et il reste {left}. Baissez resources.cpu, ou placez l'application sur un autre serveur.",
+  'No server can run replica {replica} of {replicas}. {server} does not have enough free memory: a replica reserves {reserved} and {left} is left. Lower resources.memory, or place the application on another server.':
+    "Aucun serveur ne peut faire tourner la réplique {replica} sur {replicas}. {server} n'a pas assez de mémoire libre : une réplique réserve {reserved}, et il reste {left}. Baissez resources.memory, ou placez l'application sur un autre serveur.",
+  "No server can run replica {replica} of {replicas}. A replica's limit is {reserved}, above the {left} that {server} has for applications. Lower resources.cpu, or place the application on another server.":
+    "Aucun serveur ne peut faire tourner la réplique {replica} sur {replicas}. La limite d'une réplique est de {reserved}, au-dessus de ce que {server} a pour les applications ({left}). Baissez resources.cpu, ou placez l'application sur un autre serveur.",
+  'No server can run replica {replica} of {replicas}. {server} has no CPU for applications: its agent reported none, or the control plane keeps all of it.':
+    "Aucun serveur ne peut faire tourner la réplique {replica} sur {replicas}. {server} n'a pas de CPU pour les applications : son agent n'en a pas signalé, ou le plan de contrôle garde tout.",
+  'No server can run replica {replica} of {replicas}. {server} has no memory for applications: its agent reported none, or the control plane keeps all of it.':
+    "Aucun serveur ne peut faire tourner la réplique {replica} sur {replicas}. {server} n'a pas de mémoire pour les applications : son agent n'en a pas signalé, ou le plan de contrôle garde tout.",
   'The data of this application is on a server that was removed. It was not started on another one, where it would start without that data. To start it empty, give its volumes other names in the configuration.':
     "Les données de cette application sont sur un serveur qui a été retiré. Elle n'a pas été démarrée sur un autre, où elle démarrerait sans ces données. Pour la démarrer vide, donnez d'autres noms à ses volumes dans la configuration.",
   'The volumes of this application are on different servers, so no server can run it with all its data. Remove one of them from the configuration, or give it another name to start with it empty.':
@@ -1983,13 +1994,10 @@ export const FR: Readonly<Record<string, string>> = {
   'Welcome to Shipkeep': 'Bienvenue sur Shipkeep',
   'What is offered depends on the choice above: deploying and secrets need an environment. A token can never do more than you can.':
     'Les permissions proposées dépendent du choix ci-dessus : déployer et gérer les secrets demandent un environnement. Un jeton ne peut jamais faire plus que vous.',
-  'When a server is lost': 'Quand un serveur est perdu',
   'Where replicas run. Shipkeep spreads them across servers when it can.':
     'Où tournent les répliques. Shipkeep les répartit sur plusieurs serveurs quand il le peut.',
   'Where replicas run. Shipkeep spreads them across several servers and reschedules them in under 90 s if one goes down.':
     "Où tournent les répliques. Shipkeep les répartit sur plusieurs serveurs et les replace en moins de 90 s si l'un tombe.",
-  'Where the image comes from. Repository builds and push webhooks arrive with Git sources.':
-    "D'où vient l'image. Les builds depuis un dépôt et les webhooks de push arrivent avec les sources Git.",
   'Without a heartbeat, the server becomes suspect.': 'Sans heartbeat, le serveur devient suspect.',
   'Without a heartbeat, the server becomes suspect. Routing stops sending it new requests.':
     'Sans heartbeat, le serveur devient suspect. Le routage cesse de lui envoyer de nouvelles requêtes.',
@@ -2136,7 +2144,6 @@ export const FR: Readonly<Record<string, string>> = {
   'never deployed': 'jamais déployée',
   'never used': 'jamais utilisé',
   'no environment yet': 'aucun environnement',
-  'no failover policy': 'pas de politique de bascule',
   'no record': 'aucun enregistrement',
   'no server running it': "aucun serveur qui l'exécute",
   'no server runs it yet': "aucun serveur ne l'exécute encore",
@@ -2152,7 +2159,6 @@ export const FR: Readonly<Record<string, string>> = {
   off: 'désactivé',
   on: 'activé',
   'on time': "à l'heure",
-  'one copy per pull request': 'une copie par pull request',
   'one environment': 'un environnement',
   'one project': 'un projet',
   operator: 'opérateur',
@@ -2220,8 +2226,8 @@ export const FR: Readonly<Record<string, string>> = {
     "Une réplique n'a pas démarré : sa commande est un fichier qu'elle ne peut pas exécuter. Rendez-le exécutable dans l'image.",
   'A replica stopped before it became healthy: its logs, on its application page, say why.':
     "Une réplique s'est arrêtée avant d'être en bonne santé : ses journaux, sur la page de son application, disent pourquoi.",
-  'A replica did not become healthy: nothing answers on its port. Check that the application listens on run.port, on every address (0.0.0.0), not only 127.0.0.1.':
-    "Une réplique n'est pas devenue saine : rien ne répond sur son port. Vérifiez que l'application écoute sur run.port, sur toutes les adresses (0.0.0.0), pas seulement 127.0.0.1.",
+  'A replica did not become healthy: nothing answers on its port. Check that the application listens on run.port, on every address (0.0.0.0), not only 127.0.0.1. Give it a longer run.healthcheck.start_period if it starts slowly.':
+    "Une réplique n'est pas devenue saine : rien ne répond sur son port. Vérifiez que l'application écoute sur run.port, sur toutes les adresses (0.0.0.0), pas seulement 127.0.0.1. Donnez-lui un run.healthcheck.start_period plus long si elle démarre lentement.",
   'A replica did not become healthy: its health check got no answer in time. Give it a longer run.healthcheck.start_period if it starts slowly.':
     "Une réplique n'est pas devenue saine : son contrôle de santé n'a pas eu de réponse à temps. Donnez-lui un run.healthcheck.start_period plus long si elle démarre lentement.",
   'A replica did not become healthy: its health check path answered 404 Not Found. Check run.healthcheck.path in shipkeep.yml.':
@@ -2236,7 +2242,6 @@ export const FR: Readonly<Record<string, string>> = {
   releasing: 'release',
   removed: 'retiré',
   restore: 'restauration',
-  'restore from backup': 'restauration depuis sauvegarde',
   revoked: 'révoqué',
   rollback: 'rollback',
   'rolled back': 'retour arrière',
@@ -2267,8 +2272,10 @@ export const FR: Readonly<Record<string, string>> = {
   'with a build': 'avec un build',
   'you@company.com': 'vous@entreprise.fr',
   '{date} · version {n}': '{date} · version {n}',
-  '{live} live · {failed} failed · {cancelled} cancelled':
-    '{live} en ligne · {failed} échecs · {cancelled} annulés',
+  '{live} live · {failed} failed · {cancelled}':
+    '{live} en ligne · {failed} en échec · {cancelled}',
+  '1 cancelled': '{n} annulé',
+  '{n} cancelled': '{n} annulés',
   '{name} down': '{name} hors service',
   '{name} no heartbeat for {s} s': '{name} sans heartbeat depuis {s} s',
   '{name} stops working immediately.': '{name} cesse de fonctionner immédiatement.',
@@ -2307,6 +2314,8 @@ export const FR: Readonly<Record<string, string>> = {
   '{n} servers enrolled, {ready} ready.': '{n} serveurs inscrits, {ready} prêts.',
   '{n} suspect': '{n} suspect',
   '{applications} in {environments}': '{applications} dans {environments}',
+  '{running} of at least {n} replica running': '{running} sur au moins {n} réplique en marche',
+  '{running} of at least {n} replicas running': '{running} sur au moins {n} répliques en marche',
   '{running} of {n} replica running': '{running} sur {n} réplique en marche',
   '{running} of {n} replicas running': '{running} sur {n} répliques en marche',
   'A name has at most 64 characters, and no control character.':
@@ -2378,10 +2387,10 @@ export const FR: Readonly<Record<string, string>> = {
   Agent: 'Agent',
   'The agent log is not shown here yet. Each application lists the actions its agent ran.':
     "Le journal de l'agent n'est pas encore affiché ici. Chaque application liste les actions que son agent a exécutées.",
-  'Replicas placed on this server, as its agent last reported them.':
-    'Les répliques placées sur ce serveur, telles que son agent les a signalées en dernier.',
+  'The applications with replicas on this server, as its agent last reported them. CPU and memory are the limits of those replicas together.':
+    'Les applications qui ont des répliques sur ce serveur, telles que son agent les a signalées en dernier. Le processeur et la mémoire sont les limites de ces répliques, additionnées.',
   'No replica runs on this server.': 'Aucune réplique ne tourne sur ce serveur.',
-  'Only the first 200 replicas are listed.': 'Seules les 200 premières répliques sont listées.',
+  'Only the first 200 replicas are counted.': 'Seules les 200 premières répliques sont comptées.',
   'Not reported': 'Non signalé',
   Enrolled: 'Inscrit le',
   '{cpu} reserved for the control plane': '{cpu} réservé au plan de contrôle',
@@ -2392,7 +2401,6 @@ export const FR: Readonly<Record<string, string>> = {
   'Operating system': "Système d'exploitation",
   Kernel: 'Noyau',
   Architecture: 'Architecture',
-  'No label': 'Aucune étiquette',
   'None declared': 'Aucune déclarée',
   'suspect after 15 s without one': 'suspect après 15 s sans signal',
   'of {total} · {percent} %': 'sur {total} · {percent} %',
@@ -2581,8 +2589,6 @@ export const FR: Readonly<Record<string, string>> = {
   'You no longer have access to this container.': 'Vous n’avez plus accès à ce conteneur.',
   'The control plane restarted: the session was closed.':
     'Le control plane a redémarré : la session a été fermée.',
-  'Public or private repositories, through the organization’s GitHub App and its signed pushes.':
-    'Dépôts publics ou privés, via l’App GitHub de l’organisation et ses pushs signés.',
   'A private GitHub App of this organization: it sends signed pushes and reads only the repositories you install it on.':
     'Une App GitHub privée de cette organisation : elle envoie des pushs signés et ne lit que les dépôts sur lesquels vous l’installez.',
   'The GitHub integration could not be read.': 'L’intégration GitHub n’a pas pu être lue.',
@@ -2712,8 +2718,6 @@ export const FR: Readonly<Record<string, string>> = {
   'The path must lead to a .yml or .yaml file in the repository, without .. segments.':
     'Le chemin doit mener à un fichier .yml ou .yaml du dépôt, sans segment « .. ».',
   'The shipkeep.yml in the repository is invalid.': 'Le shipkeep.yml du dépôt est invalide.',
-  'Railpack and Nixpacks builds are not supported yet: build with a Dockerfile (build.type: dockerfile), or set build.type to image in shipkeep.yml.':
-    'Les builds Railpack et Nixpacks ne sont pas encore pris en charge : construisez avec un Dockerfile (build.type: dockerfile), ou indiquez build.type: image dans shipkeep.yml.',
   'An application with this name already exists in the environment.':
     'Une application de ce nom existe déjà dans l’environnement.',
   'Another application already uses one of its domains.':
@@ -2984,9 +2988,338 @@ export const FR: Readonly<Record<string, string>> = {
   'Remove it from their configuration and deploy them, or stop them, then delete it.':
     'Retirez-la de leur configuration et déployez-les, ou arrêtez-les, puis supprimez-la.',
   'last deployment: {state}': 'dernier déploiement : {state}',
-  'A token works at one level. Other levels offer:':
-    'Un jeton agit à un seul niveau. Les autres niveaux offrent :',
+  'A token changes things at one level. Other levels offer:':
+    "Un jeton ne modifie qu'à un seul niveau. Les autres niveaux offrent :",
+  'To deploy from a connected repository, or for an AI assistant, add:':
+    'Pour déployer un dépôt connecté, ou pour un assistant IA, ajoutez :',
+  'Read its project': 'Lire son projet',
+  'Read the organization, with the repositories it connected':
+    "Lire l'organisation, avec les dépôts qu'elle a connectés",
   'With All projects:': 'Avec « Tous les projets » :',
   'With a project and All environments:': 'Avec un projet et « Tous les environnements » :',
   'With an environment:': 'Avec un environnement :',
+  'Its page shows its address once it is deployed.':
+    'Sa page affiche son adresse une fois l’application déployée.',
+  'No server is ready to run it: add one first, or its deployment fails.':
+    'Aucun serveur n’est prêt à l’exécuter : ajoutez-en un d’abord, sinon son déploiement échoue.',
+  'Its address depends on the server that runs it: HTTPS where the server has a domain for applications, a test address in plain HTTP elsewhere.':
+    'Son adresse dépend du serveur qui l’exécute : en HTTPS là où le serveur a un domaine pour les applications, une adresse de test en HTTP simple ailleurs.',
+  'It answers in HTTPS, under {domain}.': 'Elle répond en HTTPS, sous {domain}.',
+  'It answers in HTTPS, under the domain of the server that runs it.':
+    'Elle répond en HTTPS, sous le domaine du serveur qui l’exécute.',
+  'It answers on a test address in plain HTTP: nothing is encrypted. Give the server a domain for applications to have HTTPS.':
+    'Elle répond sur une adresse de test en HTTP simple : rien n’est chiffré. Donnez au serveur un domaine pour les applications pour avoir le HTTPS.',
+  'It gets no address: its server has no public address yet.':
+    'Elle n’aura pas d’adresse : son serveur n’a pas encore d’adresse publique.',
+  'Choose its Dockerfile.': 'Choisissez son Dockerfile.',
+  'Name it with 3 to 40 lowercase letters, digits and hyphens, a letter first.':
+    'Donnez-lui un nom de 3 à 40 minuscules, chiffres et tirets, en commençant par une lettre.',
+  'Give the port it listens on, from 1 to 65535.':
+    'Indiquez le port sur lequel elle écoute, de 1 à 65535.',
+  'Its start command has a quote that is never closed.':
+    'Sa commande de démarrage a un guillemet qui n’est jamais fermé.',
+  'Say how it starts.': 'Indiquez comment elle démarre.',
+  'Fill in or leave out {n} variable.': 'Remplissez ou écartez {n} variable.',
+  'Fill in or leave out {n} variables.': 'Remplissez ou écartez {n} variables.',
+  'Give at most {n} secrets here: the environment takes the others later.':
+    'Donnez au plus {n} secrets ici : l’environnement recevra les autres ensuite.',
+  'Name the project.': 'Donnez un nom au projet.',
+  'Name the environment with lowercase letters, digits and hyphens, a letter first.':
+    'Nommez l’environnement avec des minuscules, des chiffres et des tirets, en commençant par une lettre.',
+  'Its Dockerfile names several: choose the one visitors reach':
+    'Son Dockerfile en nomme plusieurs : choisissez celui que les visiteurs atteignent',
+  'Its Dockerfile names none: the one it listens on, in its container':
+    'Son Dockerfile n’en nomme aucun : celui sur lequel elle écoute, dans son conteneur',
+  'From EXPOSE in its Dockerfile': 'D’après EXPOSE dans son Dockerfile',
+  'The usual one of its language, given to it in PORT':
+    'Celui d’usage pour son langage, qui lui est donné dans PORT',
+  'The one its server listens on': 'Celui sur lequel son serveur écoute',
+  'The application': 'L’application',
+  'This directory has several Dockerfiles.': 'Ce répertoire a plusieurs Dockerfiles.',
+  'Choose its Dockerfile': 'Choisir son Dockerfile',
+  'From its Dockerfile': 'D’après son Dockerfile',
+  '{language}, built without a Dockerfile by Railpack':
+    '{language}, construit sans Dockerfile par Railpack',
+  'Ports found': 'Ports trouvés',
+  'Nothing in the repository says how it starts. No shell reads it: quote an argument that has a space':
+    'Rien dans le dépôt ne dit comment elle démarre. Aucun shell ne la lit : mettez entre guillemets un argument qui contient une espace',
+  'Without one, only the other applications of its environment reach it':
+    'Sans elle, seules les autres applications de son environnement l’atteignent',
+  'Open {name}': 'Ouvrir {name}',
+  'Data it keeps': 'Données qu’elle garde',
+  'Its Dockerfile keeps files there. In a volume, they outlive each deployment, which then stops the application for a moment':
+    'Son Dockerfile garde des fichiers à cet endroit. Dans un volume, ils survivent à chaque déploiement, qui arrête alors l’application un instant',
+  'Keep {path} in a volume': 'Garder {path} dans un volume',
+  'in a volume': 'dans un volume',
+  'lost at each deployment': 'perdu à chaque déploiement',
+  'the root': 'la racine',
+  'Its shipkeep.yml has another name?': 'Son shipkeep.yml a un autre nom ?',
+  'Give its path': 'Indiquez son chemin',
+  '{n} name or path that shipkeep.yml cannot hold was left out.':
+    '{n} nom ou chemin que shipkeep.yml ne peut pas contenir a été écarté.',
+  '{n} names or paths that shipkeep.yml cannot hold were left out.':
+    '{n} noms ou chemins que shipkeep.yml ne peut pas contenir ont été écartés.',
+  'Create the project and its environment': 'Créer le projet et son environnement',
+  'Create the environment': 'Créer l’environnement',
+  'Commit {path} to {branch}': 'Écrire {path} sur {branch} par un commit',
+  'Open a pull request that adds {path}': 'Ouvrir une pull request qui ajoute {path}',
+  'Build that commit and deploy it': 'Construire ce commit et le déployer',
+  'Then deploy each push to {branch}': 'Ensuite, déployer chaque push sur {branch}',
+  'Then hold each push to {branch} for an administrator':
+    'Ensuite, garder chaque push sur {branch} en attente d’un administrateur',
+  'Once the pull request is merged, deploy each push to {branch}':
+    'Une fois la pull request fusionnée, déployer chaque push sur {branch}',
+  'Once the pull request is merged, hold each push to {branch} for an administrator':
+    'Une fois la pull request fusionnée, garder chaque push sur {branch} en attente d’un administrateur',
+  'Has a shipkeep.yml': 'A un shipkeep.yml',
+  'A pull request': 'Une pull request',
+  'It deploys at once. Pushes deploy once you have merged the pull request.':
+    'Le déploiement part tout de suite. Les push déploient une fois la pull request fusionnée.',
+  'A commit on the branch': 'Un commit sur la branche',
+  'Nothing to merge: the file is on the branch, and the next push deploys.':
+    'Rien à fusionner : le fichier est sur la branche, et le prochain push déploie.',
+  'Where it goes': 'Où elle va',
+  'Choose a project': 'Choisir un projet',
+  'A new project': 'Un nouveau projet',
+  'Its name': 'Son nom',
+  'Its identifier: {slug}': 'Son identifiant : {slug}',
+  'It needs a letter at least.': 'Il lui faut au moins une lettre.',
+  'A new environment': 'Un nouvel environnement',
+  'Deploy each push': 'Déployer chaque push',
+  'A push to the branch deploys at once. Everybody who can push there decides what runs.':
+    'Un push sur la branche déploie aussitôt. Toute personne qui peut y pousser décide de ce qui tourne.',
+  'The environment is protected: a push waits until an administrator deploys it.':
+    'L’environnement est protégé : un push attend qu’un administrateur le déploie.',
+  'This project writes to its repositories with a commit on the branch.':
+    'Ce projet écrit dans ses dépôts par un commit sur la branche.',
+  'This project writes to its repositories with a pull request.':
+    'Ce projet écrit dans ses dépôts par une pull request.',
+  'How Shipkeep writes shipkeep.yml in the repository':
+    'Comment Shipkeep écrit shipkeep.yml dans le dépôt',
+  'No application was found in this directory: neither a Dockerfile nor a language Shipkeep knows.':
+    'Aucune application trouvée dans ce répertoire : ni Dockerfile, ni langage connu de Shipkeep.',
+  'This Dockerfile is no longer in the repository: read it again to choose another one.':
+    'Ce Dockerfile n’est plus dans le dépôt : relisez-le pour en choisir un autre.',
+  'A shipkeep.yml appeared in this directory meanwhile. Read the repository again: it is used as it is.':
+    'Un shipkeep.yml est apparu entre-temps dans ce répertoire. Relisez le dépôt : il sera utilisé tel quel.',
+  'This directory no longer has a shipkeep.yml. Read the repository again.':
+    'Ce répertoire n’a plus de shipkeep.yml. Relisez le dépôt.',
+  'A project with this name already exists. Choose another name, or choose the existing one.':
+    'Un projet porte déjà ce nom. Choisissez un autre nom, ou choisissez le projet existant.',
+  'The project has an environment with this name already. Choose another name, or choose the existing one.':
+    'Le projet a déjà un environnement de ce nom. Choisissez un autre nom, ou choisissez l’environnement existant.',
+  'Its shipkeep.yml needs secrets this environment does not have yet: fill them in.':
+    'Son shipkeep.yml a besoin de secrets que cet environnement n’a pas encore : remplissez-les.',
+  'Its shipkeep.yml needs secrets this environment does not have yet: add them, then try again.':
+    'Son shipkeep.yml a besoin de secrets que cet environnement n’a pas encore : ajoutez-les, puis réessayez.',
+  'Another person set some of these secrets meanwhile. The values of the environment are used: check them, then deploy.':
+    'Quelqu’un d’autre a défini certains de ces secrets entre-temps. Les valeurs de l’environnement sont utilisées : vérifiez-les, puis déployez.',
+  'The environment has no database with that name.':
+    'L’environnement n’a pas de base de données de ce nom.',
+  'A database it uses is not running. Start it, then deploy.':
+    'Une base de données qu’elle utilise ne tourne pas. Démarrez-la, puis déployez.',
+  'Repositories are read at most 10 times a minute. Wait a moment, then read it again.':
+    'Les dépôts sont lus au plus 10 fois par minute. Patientez un instant, puis relisez-le.',
+  'GitHub refused the change: a rule of the repository forbids it, or the GitHub App may not write there.':
+    'GitHub a refusé la modification : une règle du dépôt l’interdit, ou l’App GitHub n’a pas le droit d’y écrire.',
+  'The branch changed while its shipkeep.yml was being written.':
+    'La branche a changé pendant l’écriture de son shipkeep.yml.',
+  'The branch has a shipkeep.yml already. Try again to deploy that one.':
+    'La branche a déjà un shipkeep.yml. Réessayez pour déployer celui-là.',
+  'GitHub gave no clear answer. Try again: a file that was written after all is used as it is.':
+    'GitHub n’a pas donné de réponse claire. Réessayez : si le fichier a été écrit malgré tout, il est utilisé tel quel.',
+  'Its shipkeep.yml could not be written on GitHub.':
+    'Son shipkeep.yml n’a pas pu être écrit sur GitHub.',
+  'A variable has a name in capital letters, digits and _, not starting with a digit.':
+    'Une variable a un nom en majuscules, chiffres et _, qui ne commence pas par un chiffre.',
+  'This variable is in the list already.': 'Cette variable est déjà dans la liste.',
+  'PORT follows the port above.': 'PORT suit le port ci-dessus.',
+  'Paste a .env': 'Coller un .env',
+  'Its shipkeep.yml names these secrets. Their values are kept encrypted here, never in the repository.':
+    'Son shipkeep.yml nomme ces secrets. Leurs valeurs sont gardées chiffrées ici, jamais dans le dépôt.',
+  'A secret is kept encrypted here, never in the repository. A plain value is written in shipkeep.yml, where everybody who reads the file sees it.':
+    'Un secret est gardé chiffré ici, jamais dans le dépôt. Une valeur en clair est écrite dans shipkeep.yml, où toute personne qui lit le fichier la voit.',
+  'The content of your .env. It is read in this page, and sent only when you deploy.':
+    'Le contenu de votre .env. Il est lu dans cette page, et envoyé seulement quand vous déployez.',
+  'Fill in the variables': 'Remplir les variables',
+  '{n} variable filled in.': '{n} variable remplie.',
+  '{n} variables filled in.': '{n} variables remplies.',
+  '{n} name was left out: capital letters, digits and _ only.':
+    '{n} nom écarté : majuscules, chiffres et _ seulement.',
+  '{n} names were left out: capital letters, digits and _ only.':
+    '{n} noms écartés : majuscules, chiffres et _ seulement.',
+  Secret: 'Secret',
+  'Where {name} comes from': 'D’où vient {name}',
+  'Plain value': 'Valeur en clair',
+  'Left out': 'Écartée',
+  'The environment has it already': 'L’environnement l’a déjà',
+  'Choose a database': 'Choisir une base',
+  'The application does not get it': 'L’application ne la reçoit pas',
+  'Leave out the empty one': 'Écarter celle qui est vide',
+  'Leave out the {n} empty ones': 'Écarter les {n} vides',
+  'Name of a variable': 'Nom d’une variable',
+  'Read it now': 'Le lire maintenant',
+  'Open a new pull request': 'Ouvrir une nouvelle pull request',
+  'The shipkeep.yml of this application': 'Le shipkeep.yml de cette application',
+  'Writing {path} on GitHub. This takes a few seconds.':
+    'Écriture de {path} sur GitHub. Cela prend quelques secondes.',
+  'Merge pull request #{number}, which adds {path} to {branch}: each push to {branch} then deploys, unless the environment is protected.':
+    'Fusionnez la pull request #{number}, qui ajoute {path} à {branch} : chaque push sur {branch} déploiera alors, sauf si l’environnement est protégé.',
+  'Pull request #{number} is merged, and GitHub has not announced it to Shipkeep yet.':
+    'La pull request #{number} est fusionnée, et GitHub ne l’a pas encore annoncé à Shipkeep.',
+  'Pull request #{number} was closed without being merged.':
+    'La pull request #{number} a été fermée sans être fusionnée.',
+  'The pull request that adds {path} is no longer on GitHub.':
+    'La pull request qui ajoute {path} n’est plus sur GitHub.',
+  'Until {branch} has this file, a push to it deploys nothing. You can also add the file yourself.':
+    'Tant que {branch} n’a pas ce fichier, un push n’y déploie rien. Vous pouvez aussi ajouter le fichier vous-même.',
+  'See the file': 'Voir le fichier',
+  '{branch} does not have this file yet. It can be changed here once it does.':
+    '{branch} n’a pas encore ce fichier. Il pourra être modifié ici dès qu’elle l’aura.',
+  'Choose a repository': 'Choisir un dépôt',
+  'Search the repositories': 'Rechercher dans les dépôts',
+  'No repository has this name.': 'Aucun dépôt ne porte ce nom.',
+  '{n} more: search for it.': '{n} de plus : cherchez-le.',
+  '{n} more: search for them.': '{n} de plus : cherchez-les.',
+  'One is missing?': 'Il en manque un ?',
+  'Give the GitHub App access to it': 'Donnez-y accès à l’App GitHub',
+  'Deploy a repository': 'Déployer un dépôt',
+  'Shipkeep reads it, says what it found, and asks only for what it could not find.':
+    'Shipkeep le lit, dit ce qu’il a trouvé, et ne demande que ce qu’il n’a pas pu trouver.',
+  'Reading the repositories on GitHub…': 'Lecture des dépôts sur GitHub…',
+  'Connect GitHub first': 'Connectez d’abord GitHub',
+  'An owner creates the GitHub App of the organization, once. It then reads only the repositories you give it access to.':
+    'Un propriétaire crée l’App GitHub de l’organisation, une seule fois. Elle ne lit ensuite que les dépôts auxquels vous lui donnez accès.',
+  'Connect GitHub': 'Connecter GitHub',
+  Read: 'Lire',
+  'Another repository': 'Un autre dépôt',
+  'Reading {name} through GitHub. Nothing is cloned, and nothing of it runs…':
+    'Lecture de {name} par GitHub. Rien n’est cloné, et rien de ce dépôt ne s’exécute…',
+  'This repository is too large to be listed: only its root was read. For an application in another directory, write its shipkeep.yml there, then add it by its path from the page of its environment.':
+    'Ce dépôt est trop grand pour être listé : seule sa racine a été lue. Pour une application dans un autre répertoire, écrivez-y son shipkeep.yml, puis ajoutez-la par son chemin depuis la page de son environnement.',
+  'You may not deploy there, or it no longer exists. Choose another project or environment.':
+    'Vous ne pouvez pas déployer à cet endroit, ou il n’existe plus. Choisissez un autre projet ou un autre environnement.',
+  'You have no project to deploy in yet. An administrator of the organization gives you a role in one.':
+    'Vous n’avez pas encore de projet où déployer. Un administrateur de l’organisation vous donne un rôle dans l’un d’eux.',
+  'Its shipkeep.yml backs a volume up, and the organization has no backup storage: an administrator adds one first.':
+    'Son shipkeep.yml sauvegarde un volume, et l’organisation n’a pas de stockage de sauvegarde : un administrateur en ajoute un d’abord.',
+  'Reading the environments…': 'Lecture des environnements…',
+  'The environments of this project could not be read.':
+    'Les environnements de ce projet n’ont pas pu être lus.',
+  'This repository has several applications': 'Ce dépôt a plusieurs applications',
+  'Choose the one to deploy. Come back for the others: each has its own shipkeep.yml.':
+    'Choisissez celle à déployer. Revenez pour les autres : chacune a son propre shipkeep.yml.',
+  '{n} more is not listed: type its directory below.':
+    '{n} de plus n’est pas listée : saisissez son répertoire ci-dessous.',
+  '{n} more are not listed: type their directory below.':
+    '{n} de plus ne sont pas listées : saisissez leur répertoire ci-dessous.',
+  'Nothing to deploy was found: neither a Dockerfile, nor a shipkeep.yml, nor a language Shipkeep knows. If the application is in another directory, type it below.':
+    'Rien à déployer n’a été trouvé : ni Dockerfile, ni shipkeep.yml, ni langage connu de Shipkeep. Si l’application est dans un autre répertoire, saisissez-le ci-dessous.',
+  '{language} was recognised, and Shipkeep does not build it by itself yet. Add a Dockerfile to the repository, then read it again.':
+    '{language} a été reconnu, et Shipkeep ne sait pas encore le construire seul. Ajoutez un Dockerfile au dépôt, puis relisez-le.',
+  'Nothing says how to build this directory. Add a Dockerfile to it, then read the repository again.':
+    'Rien ne dit comment construire ce répertoire. Ajoutez-y un Dockerfile, puis relisez le dépôt.',
+  'It has a Compose file, which Shipkeep does not deploy yet. Each application is deployed on its own, and databases are created from New resource.':
+    'Il a un fichier Compose, que Shipkeep ne déploie pas encore. Chaque application se déploie seule, et les bases de données se créent depuis Nouvelle ressource.',
+  'The application is in another directory': 'L’application est dans un autre répertoire',
+  Directory: 'Répertoire',
+  'Read this directory': 'Lire ce répertoire',
+  'It has a shipkeep.yml, which is used as it is. Nothing is written to the repository.':
+    'Il a un shipkeep.yml, qui est utilisé tel quel. Rien n’est écrit dans le dépôt.',
+  'The shipkeep.yml that is written': 'Le shipkeep.yml qui sera écrit',
+  'What happens next': 'Ce qui va se passer',
+  'Before that': 'Avant cela',
+  'Read the repository again': 'Relire le dépôt',
+  'Creating the application. Its deployment opens in a moment.':
+    'Création de l’application. Son déploiement s’ouvre dans un instant.',
+  'Writing shipkeep.yml on GitHub. The deployment opens in a moment.':
+    'Écriture de shipkeep.yml sur GitHub. Le déploiement s’ouvre dans un instant.',
+  'The GitHub App does not reach this repository: choose another one.':
+    'L’App GitHub n’atteint pas ce dépôt : choisissez-en un autre.',
+  'No record answers under this domain yet. A new one can take a few minutes to be seen.':
+    'Aucun enregistrement ne répond encore sous ce domaine. Un nouveau peut mettre quelques minutes à être visible.',
+  'The record leads to a private address, which visitors cannot reach.':
+    'L’enregistrement mène à une adresse privée, que les visiteurs ne peuvent pas atteindre.',
+  'The DNS lookup failed, so nothing says where this domain leads.':
+    'La recherche DNS a échoué : rien ne dit où mène ce domaine.',
+  'The record leads to this server.': 'L’enregistrement mène à ce serveur.',
+  'The record leads to {addresses}: one of them is not this server.':
+    'L’enregistrement mène à {addresses} : l’une d’elles n’est pas ce serveur.',
+  'The record leads to {addresses}, not to this server. A proxy in front of it can explain that.':
+    'L’enregistrement mène à {addresses}, pas à ce serveur. Un proxy placé devant lui peut l’expliquer.',
+  'The record leads to {addresses}. This server has no public address to compare it with.':
+    'L’enregistrement mène à {addresses}. Ce serveur n’a pas d’adresse publique à laquelle le comparer.',
+  'Enter a full name such as apps.example.com.':
+    'Saisissez un nom complet, comme apps.example.com.',
+  'The control plane answers at this domain or under it: applications need another one.':
+    'Le plan de contrôle répond à ce domaine ou sous lui : il en faut un autre pour les applications.',
+  'Another server of the organization has this domain already.':
+    'Un autre serveur de l’organisation a déjà ce domaine.',
+  'The domain of this server changed meanwhile: reload the page to see it.':
+    'Le domaine de ce serveur a changé entre-temps : rechargez la page pour le voir.',
+  'Domain for the applications of {name}': 'Domaine des applications de {name}',
+  'Create one DNS record, once. Each application of this server that asks for an address then gets one in HTTPS, such as web.apps.example.com.':
+    'Créez un enregistrement DNS, une seule fois. Chaque application de ce serveur qui demande une adresse en reçoit alors une en HTTPS, comme web.apps.example.com.',
+  'This server has no public address yet, and the record needs one.':
+    'Ce serveur n’a pas encore d’adresse publique, et l’enregistrement en a besoin.',
+  'The record to create where this domain is managed':
+    'L’enregistrement à créer là où ce domaine est géré',
+  'Copy {value}': 'Copier {value}',
+  'Each address gets its own certificate, and certificates are public: anyone can read the names of the applications in them.':
+    'Chaque adresse a son propre certificat, et les certificats sont publics : tout le monde peut y lire les noms des applications.',
+  'Applications already deployed change address at their next deployment.':
+    'Les applications déjà déployées changent d’adresse à leur prochain déploiement.',
+  'Checking the record…': 'Vérification de l’enregistrement…',
+  'Save it anyway': 'Enregistrer quand même',
+  'Check and save': 'Vérifier et enregistrer',
+  'Check the record': 'Vérifier l’enregistrement',
+  'Confirm the removal': 'Confirmer le retrait',
+  'Remove the domain': 'Retirer le domaine',
+  'Without it, an application that asks for an address gets a test one in plain HTTP at its next deployment.':
+    'Sans lui, une application qui demande une adresse en reçoit une de test, en HTTP simple, à son prochain déploiement.',
+  'Use this address': 'Utiliser cette adresse',
+  'where its agent connects from': 'd’où son agent se connecte',
+  'where the name of the control plane leads': 'où mène le nom du plan de contrôle',
+  'Domain for applications': 'Domaine des applications',
+  'Edit the domain for the applications of {name}':
+    'Modifier le domaine des applications de {name}',
+  'None: they get a test address in plain HTTP':
+    'Aucun : elles reçoivent une adresse de test en HTTP simple',
+  'Shipkeep reads it, proposes its shipkeep.yml and deploys it. Public or private, through the organization’s GitHub App.':
+    'Shipkeep le lit, propose son shipkeep.yml et le déploie. Public ou privé, par l’App GitHub de l’organisation.',
+  'Choose where applications come from': 'Choisir d’où viennent les applications',
+  'GitHub is connected.': 'GitHub est connecté.',
+  'Connect GitHub to deploy your repositories. Public images need nothing, and a private registry is stored once.':
+    'Connectez GitHub pour déployer vos dépôts. Les images publiques ne demandent rien, et un registre privé s’enregistre une seule fois.',
+  'Choose a repository: Shipkeep reads it, says what it found and asks only for the rest.':
+    'Choisissez un dépôt : Shipkeep le lit, dit ce qu’il a trouvé et ne demande que le reste.',
+  'From a repository, an image or a shipkeep.yml.':
+    'Depuis un dépôt, une image ou un shipkeep.yml.',
+  'Automatic address': 'Adresse automatique',
+  'Under the domain of the server that runs it, or a test address in plain HTTP when it has none':
+    'Sous le domaine du serveur qui l’exécute, ou une adresse de test en HTTP simple quand il n’en a pas',
+  'Where the image comes from: a registry, or a build of its repository.':
+    'D’où vient l’image : un registre, ou une construction de son dépôt.',
+  'No address yet: it gets one with its next deployment, if its server has a public address.':
+    'Pas encore d’adresse : elle en reçoit une à son prochain déploiement, si son serveur a une adresse publique.',
+  'No address: only the other applications of its environment reach it. Turn on the automatic address, or add a domain.':
+    'Pas d’adresse : seules les autres applications de son environnement l’atteignent. Activez l’adresse automatique, ou ajoutez un domaine.',
+  'No check is declared: a new replica receives traffic once its exposed port answers, and the deployment fails if nothing does.':
+    'Aucun contrôle n’est déclaré : une nouvelle réplique reçoit le trafic dès que son port exposé répond, et le déploiement échoue si rien ne répond.',
 };
+
+/** The texts that name the usual port which answers in place of `run.port`, one set for each. */
+function answersOnAnotherPort(): Record<string, string> {
+  const texts: Record<string, string> = {};
+  for (const port of ['80', '3000', '4000', '4321', '5000', '8000', '8080', '8888']) {
+    texts[`nothing answers on its port, ${port} does`] =
+      `rien ne répond sur son port, le ${port} répond`;
+    texts[`nothing answers on the port the health check reaches; port ${port} does`] =
+      `rien ne répond sur le port que le contrôle de santé atteint ; le port ${port} répond`;
+    texts[
+      `A replica did not become healthy: nothing answers on run.port, but its container answers on port ${port}. If that is the application, set run.port to ${port} in shipkeep.yml, then deploy again.`
+    ] =
+      `Une réplique n'est pas devenue saine : rien ne répond sur run.port, mais son conteneur répond sur le port ${port}. Si c'est l'application, mettez ${port} dans run.port de shipkeep.yml, puis déployez à nouveau.`;
+  }
+  return texts;
+}

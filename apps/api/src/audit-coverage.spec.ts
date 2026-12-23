@@ -13,10 +13,13 @@ import { routeInventory } from './testing/route-inventory';
  */
 /**
  * POST routes that change nothing, so publish no event: they take a document in their body only to
- * answer about it, as a preview does (#214).
+ * answer about it, as a preview does (#214), or say which repository or which domain to look at
+ * (ADR 0039).
  */
 const READ_ONLY: readonly string[] = [
   'POST /organizations/:organizationId/projects/:projectId/environments/:environmentId/applications/:applicationId/repository-config/preview',
+  'POST /organizations/:organizationId/repository-proposals',
+  'POST /organizations/:organizationId/nodes/:nodeId/application-domain/check',
 ];
 
 const AUDITED: Readonly<Record<string, readonly string[]>> = {
@@ -67,6 +70,9 @@ const AUDITED: Readonly<Record<string, readonly string[]>> = {
   'POST /organizations/:organizationId/agent-upgrades': ['fleet.agent_upgrade.started'],
   'POST /organizations/:organizationId/control-plane/upgrades': [
     'fleet.control_plane_upgrade.requested',
+  ],
+  'POST /organizations/:organizationId/nodes/:nodeId/application-domain': [
+    'fleet.node.application_domain_changed',
   ],
   'POST /organizations/:organizationId/nodes/:nodeId/public-addresses': [
     'fleet.node.public_addresses_changed',
@@ -169,6 +175,28 @@ const AUDITED: Readonly<Record<string, readonly string[]>> = {
     ['application.created'],
   'POST /organizations/:organizationId/projects/:projectId/environments/:environmentId/applications/github':
     ['application.created'],
+  'POST /organizations/:organizationId/projects/:projectId/environments/:environmentId/applications/:applicationId/repository-config/creation':
+    [
+      'application.config_written',
+      'application.config_write_repeated',
+      'application.config_write_failed',
+      'application.config_write_unverified',
+      'application.updated',
+      'release.created',
+      'deployment.queued',
+    ],
+  'POST /organizations/:organizationId/repository-applications': [
+    'project.created',
+    'environment.created',
+    'secret.set',
+    'application.created',
+    'application.config_written',
+    'application.config_write_repeated',
+    'application.config_write_failed',
+    'application.config_write_unverified',
+    'release.created',
+    'deployment.queued',
+  ],
   'POST /organizations/:organizationId/projects/:projectId/environments/:environmentId/applications/:applicationId/repository/connect':
     ['application.repository_connected'],
   'POST /organizations/:organizationId/projects/:projectId/environments/:environmentId/applications/:applicationId/config':

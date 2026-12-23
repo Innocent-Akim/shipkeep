@@ -4,7 +4,9 @@ import {
   AMBER,
   bytes,
   diskUse,
+  GREEN,
   nodeStatus,
+  RED,
   replicaStatus,
   type Status,
 } from '../dashboard/format';
@@ -42,19 +44,23 @@ export interface ServerField {
   readonly mono?: boolean;
 }
 
-export interface ReplicaRow {
+/** An application on this server: one line for all its replicas, which read as duplicates otherwise. */
+export interface ApplicationRow {
   readonly id: string;
   readonly application: string;
   readonly place: string;
   readonly link: readonly string[];
-  readonly replica: number;
-  /** `#n` when the application runs more than one replica on this server; null otherwise. */
-  readonly replicaLabel: string | null;
-  readonly container: string;
-  /** CPU reserved, in cores; the page writes it in the interface language. Null when none. */
+  /** The containers of its replicas here, one per line. */
+  readonly containers: string;
+  /** CPU limits of its replicas together, in cores; the page writes it in the interface language. Null when none. */
   readonly cpu: number | null;
   readonly memory: Text;
-  readonly status: Status | null;
+  /** The state of its only replica, or how many of them run. */
+  readonly state: Text;
+  /** Of the replica in the worst state; null when that one was not reported yet. */
+  readonly color: string | null;
+  /** That state, when several replicas do not all run. */
+  readonly detail: Text | null;
 }
 
 export interface ServerView {
@@ -70,7 +76,7 @@ export interface ServerView {
   readonly stats: readonly ServerStat[];
   readonly machine: readonly ServerField[];
   readonly agent: readonly ServerStat[];
-  readonly rows: readonly ReplicaRow[];
+  readonly rows: readonly ApplicationRow[];
   readonly truncated: boolean;
 }
 
@@ -100,16 +106,16 @@ export function serverView(
   const reservedMemory = number('reserved_memory_bytes');
   const status = nodeStatus(node.status);
   const beat = ageSeconds(node.lastHeartbeatAt, now);
-  const perApplication = new Map<string, number>();
-  for (const replica of replicas.items)
-    perApplication.set(
-      replica.application.id,
-      (perApplication.get(replica.application.id) ?? 0) + 1,
-    );
+  const perApplication = new Map<string, NodeReplica[]>();
+  for (const replica of replicas.items) {
+    const others = perApplication.get(replica.application.id);
+    if (others) others.push(replica);
+    else perApplication.set(replica.application.id, [replica]);
+  }
   const applications = perApplication.size;
-  const labels = Object.entries(node.labels as Record<string, unknown>).map(
-    ([key, value]) => `${key}=${typeof value === 'string' ? value : JSON.stringify(value)}`,
-  );
+  // The list comes in the order of the applications' names: a cut one stops inside the last name,
+  // which applications of several environments can share.
+  const cutAt = replicas.truncated ? replicas.items.at(-1)?.application.name : undefined;
   const os = [text('os'), text('os_version')].filter(Boolean).join(' ');
   return {
     name: node.name,
@@ -181,17 +187,21 @@ export function serverView(
       { label: 'Docker', value: text('docker_version'), mono: true },
       { label: 'Caddy', value: text('caddy_version'), mono: true },
       {
-        label: 'Placement labels',
-        value: labels.join(', ') || null,
-        none: 'No label',
-        mono: true,
-      },
-      {
         label: 'Public addresses',
         value: node.publicAddresses.join(', ') || null,
         none: 'None declared',
         mono: true,
       },
+      ...(runsApplications(node)
+        ? [
+            {
+              label: 'Domain for applications',
+              value: node.applicationDomain && `*.${node.applicationDomain}`,
+              none: 'None: they get a test address in plain HTTP',
+              mono: true,
+            },
+          ]
+        : []),
     ],
     agent: [
       {
@@ -204,31 +214,61 @@ export function serverView(
       { icon: 'clock', label: 'Epoch', value: raw(String(node.leaseEpoch)) },
       { icon: 'plug-connected', label: 'Version', value: raw(text('agent_version') ?? '—') },
     ],
-    rows: replicas.items.map((replica) => ({
-      id: replica.id,
-      application: replica.application.name,
-      place: `${replica.project.name} · ${replica.environment.name}`,
-      link: [
-        '/orgs',
-        organizationId,
-        'projects',
-        replica.project.id,
-        'environments',
-        replica.environment.id,
-        'applications',
-        replica.application.id,
-      ],
-      replica: replica.replica,
-      replicaLabel:
-        (perApplication.get(replica.application.id) ?? 0) > 1
-          ? `#${String(replica.replica)}`
-          : null,
-      container: replica.container,
-      cpu: replica.cpuMillis ? replica.cpuMillis / 1000 : null,
-      memory: raw(bytes(replica.memoryBytes) ?? '—'),
-      status: replicaStatus(replica),
-    })),
+    rows: [...perApplication.values()].map((of) =>
+      applicationRow(organizationId, of, of[0].application.name === cutAt),
+    ),
     truncated: replicas.truncated,
+  };
+}
+
+/** `cut` says the application may have replicas here that the list does not give. */
+function applicationRow(
+  organizationId: string,
+  replicas: readonly NodeReplica[],
+  cut: boolean,
+): ApplicationRow {
+  const { application, project, environment } = replicas[0];
+  const statuses = replicas.map(replicaStatus);
+  // The worst first: stopped, then on its way or not reported yet, then running.
+  const rank = (status: Status | null) =>
+    status?.color === RED ? 0 : status?.color === GREEN ? 2 : 1;
+  const [worst] = [...statuses].sort((a, b) => rank(a) - rank(b));
+  const running = statuses.filter((status) => status?.color === GREEN).length;
+  const said: Text = { t: worst?.label ?? 'not reported yet' };
+  const n = replicas.length;
+  return {
+    id: application.id,
+    application: application.name,
+    place: `${project.name} · ${environment.name}`,
+    link: [
+      '/orgs',
+      organizationId,
+      'projects',
+      project.id,
+      'environments',
+      environment.id,
+      'applications',
+      application.id,
+    ],
+    containers: replicas.map((replica) => replica.container).join('\n'),
+    cpu: replicas.reduce((sum, replica) => sum + replica.cpuMillis, 0) / 1000 || null,
+    memory: raw(bytes(replicas.reduce((sum, one) => sum + one.memoryBytes, 0)) ?? '—'),
+    state: cut
+      ? {
+          t: '{running} of at least {n} replica running',
+          count: { n, other: '{running} of at least {n} replicas running' },
+          values: { running },
+        }
+      : n === 1
+        ? said
+        : {
+            t: '{running} of {n} replica running',
+            count: { n, other: '{running} of {n} replicas running' },
+            values: { running },
+          },
+    // Green would say that all of them run.
+    color: cut && running === n ? null : (worst?.color ?? null),
+    detail: n > 1 && running < n ? said : null,
   };
 }
 

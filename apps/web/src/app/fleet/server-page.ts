@@ -21,6 +21,7 @@ import { type IconName } from '../shell/icons';
 import { I18n, LocalDate, T } from '../ui/i18n';
 import { Notice } from '../ui/notice';
 
+import { ApplicationDomainEditor } from './application-domain-editor';
 import { ControlPlaneUpgrades } from './control-plane-upgrades';
 import {
   FleetApi,
@@ -52,13 +53,15 @@ const SECTIONS: readonly ServerSection[] = [
 /** How often the page reads the server again, as the servers list and the charts do. */
 const REFRESH_MS = 30_000;
 
+/** On a phone, two lines per application: its name and state, then its place and its limits. */
 const COLUMNS =
-  'grid-cols-[minmax(0,1.3fr)_minmax(0,1.2fr)_minmax(0,0.5fr)_minmax(0,0.6fr)_minmax(0,0.9fr)]';
+  'grid-cols-[minmax(0,1.3fr)_minmax(0,1.1fr)_minmax(0,0.5fr)_minmax(0,0.6fr)_minmax(0,1.3fr)] max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-y-1';
 
 /** 12 Server (#264): one server's facts, agent and replicas, read from the API. */
 @Component({
   selector: 'sk-server-page',
   imports: [
+    ApplicationDomainEditor,
     ControlPlaneUpgrades,
     Icon,
     LocalDate,
@@ -188,12 +191,15 @@ const COLUMNS =
                     <div>
                       <h2 class="sec-title">{{ 'Resources' | t }}</h2>
                       <p class="sec-desc">
-                        {{ 'Replicas placed on this server, as its agent last reported them.' | t }}
+                        {{
+                          'The applications with replicas on this server, as its agent last reported them. CPU and memory are the limits of those replicas together.'
+                            | t
+                        }}
                       </p>
                     </div>
                     <div class="card overflow-x-auto">
-                      <div class="min-w-[640px]">
-                        <div [class]="columns + ' grid-table th px-[18px] py-[11px]'">
+                      <div class="md:min-w-[700px]">
+                        <div [class]="columns + ' grid-table th px-[18px] py-[11px] max-md:hidden'">
                           <span>{{ 'Resource' | t }}</span
                           ><span>{{ 'Project' | t }}</span
                           ><span>{{ 'CPU' | t }}</span
@@ -206,7 +212,7 @@ const COLUMNS =
                               columns +
                               ' grid-table relative border-t border-line2 px-[18px] py-3 text-[12.5px] hover:bg-hover'
                             "
-                            [attr.title]="r.container"
+                            [attr.title]="r.containers"
                           >
                             <span class="flex min-w-0 items-center gap-2">
                               <sk-icon name="box" class="shrink-0 text-[15px] text-mute" />
@@ -215,25 +221,36 @@ const COLUMNS =
                                 class="truncate after:absolute after:inset-0"
                                 >{{ r.application }}</a
                               >
-                              @if (r.replicaLabel) {
-                                <span class="shrink-0 text-dim">{{ r.replicaLabel }}</span>
-                              }
                             </span>
-                            <span class="truncate text-fg3">{{ r.place }}</span>
-                            <span>{{ r.cpu === null ? '—' : decimal(r.cpu) }}</span>
-                            <span>{{ r.memory.t | t: r.memory.values }}</span>
-                            @if (r.status; as s) {
-                              <span
-                                class="flex items-center gap-[7px] text-[12.5px]"
-                                [style.color]="s.color"
-                                ><span class="dot" [style.background]="s.color"></span
-                                >{{ s.label | t }}</span
-                              >
-                            } @else {
-                              <span class="text-[12.5px] text-dim">{{
-                                'not reported yet' | t
-                              }}</span>
-                            }
+                            <span class="truncate text-fg3 max-md:order-1 max-md:pl-[23px]">{{
+                              r.place
+                            }}</span>
+                            <span class="max-md:hidden">{{
+                              r.cpu === null ? '—' : decimal(r.cpu)
+                            }}</span>
+                            <span class="max-md:hidden">{{ r.memory.t | t: r.memory.values }}</span>
+                            <span class="order-1 text-right text-fg3 md:hidden"
+                              >{{ r.cpu === null ? '—' : decimal(r.cpu) }} CPU ·
+                              {{ r.memory.t | t: r.memory.values }}</span
+                            >
+                            <span
+                              class="flex min-w-0 items-baseline gap-[7px] text-[12.5px]"
+                              [class.text-dim]="!r.color"
+                              [style.color]="r.color"
+                            >
+                              @if (r.color) {
+                                <span
+                                  class="dot shrink-0 -translate-y-px"
+                                  [style.background]="r.color"
+                                ></span>
+                              }
+                              <span class="flex min-w-0 flex-col">
+                                <span>{{ say(r.state) }}</span>
+                                @if (r.detail) {
+                                  <span class="text-[11.5px] text-mute2">{{ say(r.detail) }}</span>
+                                }
+                              </span>
+                            </span>
                           </div>
                         } @empty {
                           <p class="px-5 py-4 text-[13px] text-mute2">
@@ -245,7 +262,7 @@ const COLUMNS =
                     @if (v.truncated) {
                       <div class="note note-warn">
                         <sk-icon name="alert-triangle" class="text-amber" />
-                        <span>{{ 'Only the first 200 replicas are listed.' | t }}</span>
+                        <span>{{ 'Only the first 200 replicas are counted.' | t }}</span>
                       </div>
                     }
                     <sk-server-volumes [organizationId]="organizationId()" [volumes]="volumes()" />
@@ -271,7 +288,8 @@ const COLUMNS =
                           <div class="field-label">{{ f.label | t }}</div>
                           <div class="flex min-w-0 items-center gap-3">
                             <div
-                              class="min-w-0 flex-1 truncate text-[13px]"
+                              class="min-w-0 flex-1 text-[13px]"
+                              [class.truncate]="f.value"
                               [class.font-mono]="f.mono && f.value"
                               [class.text-dim]="!f.value"
                             >
@@ -286,9 +304,23 @@ const COLUMNS =
                                 [attr.aria-label]="
                                   'Edit the public addresses of {name}' | t: { name: n.name }
                                 "
-                                (click)="editing.set(n)"
+                                (click)="domainOf.set(null); editing.set(n)"
                               >
                                 {{ (n.publicAddresses.length ? 'Change' : 'Set') | t }}
+                              </button>
+                            }
+                            @if (f.label === 'Domain for applications' && node(); as n) {
+                              <button
+                                type="button"
+                                class="btn btn-xs shrink-0"
+                                [disabled]="addressesSaving()"
+                                [attr.aria-label]="
+                                  'Edit the domain for the applications of {name}'
+                                    | t: { name: n.name }
+                                "
+                                (click)="editing.set(null); domainOf.set(n)"
+                              >
+                                {{ (n.applicationDomain ? 'Change' : 'Set') | t }}
                               </button>
                             }
                           </div>
@@ -308,6 +340,16 @@ const COLUMNS =
                         [node]="n"
                         (saved)="addressesSaved($event)"
                         (cancelled)="editing.set(null)"
+                        (saving)="addressesSaving.set($event)"
+                      />
+                    }
+                    @if (domainOf(); as n) {
+                      <sk-application-domain-editor
+                        [organizationId]="organizationId()"
+                        [node]="n"
+                        (saved)="addressesSaved($event)"
+                        (declared)="shown($event)"
+                        (cancelled)="domainOf.set(null)"
                         (saving)="addressesSaving.set($event)"
                       />
                     }
@@ -361,6 +403,8 @@ export class ServerPage {
   protected readonly node = signal<FleetNode | null>(null);
   /** The server whose public addresses are being edited, as it was when the editor opened. */
   protected readonly editing = signal<FleetNode | null>(null);
+  /** The server whose domain for applications is being edited; never both editors at once. */
+  protected readonly domainOf = signal<FleetNode | null>(null);
   protected readonly addressesSaving = signal(false);
   private readonly replicas = signal<NodeReplicaList | null>(null);
   /** Null when they cannot be read: the rest of the page does not need them. */
@@ -392,6 +436,7 @@ export class ServerPage {
       untracked(() => {
         this.node.set(null);
         this.editing.set(null);
+        this.domainOf.set(null);
         // A save under way for the server before ends with its editor: nothing would clear it.
         this.addressesSaving.set(false);
         this.replicas.set(null);
@@ -471,10 +516,15 @@ export class ServerPage {
 
   /** The saved server comes back from the editor: the page shows its addresses at once. */
   protected addressesSaved(node: FleetNode): void {
-    // A read that began before the save would put the old addresses back.
+    this.shown(node);
+    this.editing.set(null);
+    this.domainOf.set(null);
+    this.addressesSaving.set(false);
+  }
+
+  protected shown(node: FleetNode): void {
+    // A read that began before the save would put the old values back.
     this.#revision++;
     this.node.set(node);
-    this.editing.set(null);
-    this.addressesSaving.set(false);
   }
 }

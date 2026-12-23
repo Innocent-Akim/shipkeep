@@ -1,5 +1,6 @@
 import type { ShipkeepConfig } from '@shipkeep/config-schema';
 import {
+  CPU_OVERCOMMIT,
   isDomainError,
   type PlacementRejection,
   type PlacementRequest,
@@ -147,7 +148,10 @@ function schedule(
   // plane machines (ADR 0028).
   const reasons =
     Object.entries(rejections)
-      .map(([node, why]) => `${node}: ${explain(why)}`)
+      .map(
+        ([node, why]) =>
+          `${node}: ${shortage(why, node, request, placed.nodes, nodes) ?? explain(why)}`,
+      )
       .join(', ') || NO_SERVER;
   return {
     failure: `No node can run replica ${String(replicas - placed.unplaced + 1)} of ${String(replicas)} (${reasons}).`,
@@ -176,6 +180,43 @@ const REJECTIONS: Partial<Record<PlacementRejection, string>> = {
   private_network:
     "the environment runs there on its routed network, which the server cannot serve now (its page says why), and a replica on its plain network would be cut off from the environment's other containers",
 };
+
+/**
+ * How much a node lacks: what a replica reserves, and what is left there beside the replicas of the
+ * same release placed before it. Whoever wrote no `resources` learns from it that the default counts.
+ */
+function shortage(
+  why: PlacementRejection,
+  name: string,
+  { resources }: PlacementRequest,
+  placed: readonly string[],
+  nodes: readonly SchedulableNode[],
+): string | undefined {
+  const node = nodes.find((candidate) => candidate.name === name);
+  if (!node || (why !== 'cpu' && why !== 'memory')) return undefined;
+  const { capacity, reserved } = node;
+  const [amount, what] =
+    why === 'cpu' ? (['cpuMillis', 'CPU'] as const) : (['memoryBytes', 'memory'] as const);
+  if (capacity[amount] === 0)
+    return `it has no ${what} for applications: its agent reported none, or the control plane keeps all of it`;
+  const advice = `lower resources.${why} or place the application on another server`;
+  if (why === 'cpu' && resources.cpuMillis > capacity.cpuMillis)
+    return `a replica's limit of ${cpus(resources.cpuMillis)} is above the ${cpus(capacity.cpuMillis)} it has for applications; ${advice}`;
+  const used =
+    reserved[amount] + placed.filter((other) => other === name).length * resources[amount];
+  // Rounded apart: what is asked always reads as more than what is left.
+  if (why === 'cpu') {
+    const asked = Math.ceil(resources.cpuMillis / CPU_OVERCOMMIT);
+    const left = Math.max(0, Math.floor(capacity.cpuMillis - used / CPU_OVERCOMMIT));
+    return `not enough free CPU: a replica reserves ${cpus(asked)}, a quarter of its limit, and ${cpus(left)} is left; ${advice}`;
+  }
+  const asked = Math.ceil(resources.memoryBytes / MiB);
+  const left = Math.max(0, Math.floor((capacity.memoryBytes - used) / MiB));
+  return `not enough free memory: a replica reserves ${String(asked)} MiB and ${String(left)} MiB is left; ${advice}`;
+}
+
+const MiB = 2 ** 20;
+const cpus = (millis: number): string => `${String(millis / 1000)} CPU`;
 
 function explain(why: PlacementRejection): string {
   return REJECTIONS[why] ?? why;

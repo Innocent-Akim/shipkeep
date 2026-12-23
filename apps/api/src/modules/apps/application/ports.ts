@@ -5,6 +5,7 @@ import type {
   ApplicationHost,
   ApplicationRepository,
   ApplicationTarget,
+  PendingConfigFile,
 } from '../domain/application';
 import type {
   CertificateChange,
@@ -38,7 +39,8 @@ export interface RepositoryConfigChange {
    * an attempt that repeats an earlier one finds what that one wrote (#214).
    */
   readonly changeId: string;
-  readonly blobSha: string;
+  /** Null for a file that does not exist yet (ADR 0039): one that appeared since is not replaced. */
+  readonly blobSha: string | null;
   readonly text: string;
   /** The commit's first line, and the pull request's title. */
   readonly title: string;
@@ -67,7 +69,24 @@ export interface WriteFence {
 }
 
 /** Where a Git application's configuration is read, without its name, which GitHub gives. */
-export type RepositoryLocation = Omit<ApplicationRepository, 'fullName' | 'commitSha'>;
+export type RepositoryLocation = Omit<ApplicationRepository, 'fullName' | 'commitSha' | 'pending'>;
+
+/** What a repository without a configuration is looked at through (ADR 0039). */
+export interface RepositoryLook {
+  readonly fullName: string;
+  readonly branch: string;
+  /** The branch's head: everything is read at this commit. */
+  readonly commitSha: string;
+  /** Its regular files, never a link or a submodule. */
+  readonly files: Iterable<string>;
+  /** False when the repository is too large to be listed: `files` are those at its root alone. */
+  readonly whole: boolean;
+  /**
+   * The text of one of `files`; undefined when it is not one, or is larger than 64 KiB. Asked more
+   * than 20 times, or more than 20 seconds after the look began, this throws.
+   */
+  text(path: string): Promise<string | undefined>;
+}
 
 /** The state of a deployment, as GitHub shows it on its commit (#845). */
 export interface ShownStatus {
@@ -77,6 +96,13 @@ export interface ShownStatus {
   readonly context: string;
   readonly description: string;
   readonly url: string;
+}
+
+/** A pull request a change opened, as GitHub has it now. */
+export interface ChangePullRequest {
+  readonly number: number;
+  readonly url: string;
+  readonly state: 'open' | 'merged' | 'closed';
 }
 
 export const REPOSITORY_SOURCE = Symbol('RepositorySource');
@@ -101,10 +127,23 @@ export interface RepositorySource {
     location: RepositoryLocation,
   ): Promise<RepositoryConfigFile>;
   /**
+   * Opens a repository to look at what it holds (ADR 0039), at the head of `branch`, its default
+   * one when none is given, for as long as `reader` runs. Read through GitHub's API, with a token
+   * that reads that repository's contents only, revoked at the end: nothing is cloned or run.
+   */
+  look<T>(
+    organizationId: string,
+    location: Pick<RepositoryLocation, 'installationId' | 'repositoryId'> & {
+      readonly branch?: string;
+    },
+    reader: (look: RepositoryLook) => Promise<T>,
+  ): Promise<T>;
+  /**
    * Writes a change of the file (#214, ADR 0031): a commit on the branch in `commit` mode, or a
    * pull request from a branch of its own. A commit that GitHub refuses on an unchanged file, as a
    * protected branch does, becomes a pull request. A file whose blob is no longer `change.blobSha`
-   * answers `config_file_changed`, and nothing is written. Uses a token that writes that one
+   * answers `config_file_changed`, or `config_file_exists` for a file to create that is there
+   * already, and nothing is written. Uses a token that writes that one
    * repository's contents and pull requests, revoked once used. With a fence, no write starts once
    * it closes: this throws instead.
    */
@@ -131,6 +170,15 @@ export interface RepositorySource {
     base?: string,
     since?: Date,
   ): Promise<WrittenConfigChange | undefined>;
+  /**
+   * What became of the latest pull request of the change `changeId` (ADR 0039); undefined when
+   * there is none. Read with the token `writtenChange` uses.
+   */
+  changePullRequest(
+    organizationId: string,
+    location: RepositoryLocation,
+    changeId: string,
+  ): Promise<ChangePullRequest | undefined>;
   /**
    * What a build fetches the repository with (ADR 0030): its HTTPS URL, under its current name,
    * and a token that reads that repository's contents and nothing else, until it expires. The
@@ -220,7 +268,8 @@ export interface ApplicationStore {
   ): Promise<Application | undefined>;
   /**
    * Replaces the configuration if it still has `expectedSha`; undefined when it changed. A Git
-   * application's `head` is the repository's name and the commit the configuration was read at.
+   * application's `head` is the repository's name and the commit the configuration was read at: the
+   * branch holds the file then, whatever became of the one Shipkeep wrote (ADR 0039).
    */
   replaceConfig(
     application: Application,
@@ -230,6 +279,16 @@ export interface ApplicationStore {
     now: Date,
     head?: RepositoryHead,
   ): Promise<Application | undefined>;
+  /**
+   * Records where the first shipkeep.yml of a Git application stands (ADR 0039), and the commit that
+   * holds it once one does; null once the branch holds it. The caller holds the application's lock.
+   */
+  placeConfigFile(
+    application: Application & { readonly repository: ApplicationRepository },
+    pending: PendingConfigFile | null,
+    now: Date,
+    commitSha?: string,
+  ): Promise<Application & { readonly repository: ApplicationRepository }>;
   find(target: ApplicationTarget, applicationId: string): Promise<Application | undefined>;
   /** Whether the organization has somewhere to send backups (ADR 0038, section 6). */
   hasBackupTarget(organizationId: string): Promise<boolean>;
@@ -288,29 +347,47 @@ export interface ApplicationStore {
     now: Date,
   ): Promise<DomainSync>;
   /**
-   * Frees the domains the configuration dropped that no placed release of the application lists
-   * any more (#302). Until then they stay reserved, so no other application can claim a domain
+   * Frees the domains the configuration dropped, and the automatic addresses given no more, that no
+   * placed release of the application lists and no route of its placed replicas has (#302). Until then they stay reserved, so no other application can claim a domain
    * that a running route may still serve. Returns the hostnames freed, sorted, which the caller
    * audits (`domainsReleased`).
    */
   releaseUnservedDomains(
     application: Pick<Application, 'id' | 'organizationId'>,
   ): Promise<string[]>;
+  /**
+   * The application's label in its automatic addresses (ADR 0039), given once: `choose` says it, from
+   * whether another application of the organization has the application's name as its label. The
+   * caller holds the placement lock, which every label is given under.
+   */
+  addressLabel(
+    application: Pick<Application, 'id' | 'organizationId' | 'name'>,
+    choose: (taken: boolean) => string,
+  ): Promise<string>;
+  /**
+   * Makes `hostnames` the automatic addresses of the application, and lets go of those it had: like
+   * a domain that the configuration drops, each stays reserved while something may serve it. `mine`
+   * leaves out a hostname that another application of the organization has; `claimed` lists the ones
+   * the application did not have before, which the caller audits.
+   */
+  claimAutomatic(
+    application: Pick<Application, 'id' | 'organizationId'>,
+    hostnames: readonly string[],
+    now: Date,
+  ): Promise<{ readonly mine: ReadonlySet<string>; readonly claimed: readonly string[] }>;
+  /**
+   * The automatic addresses its placed replicas are routed at: the hostnames of their routes that
+   * the configuration of their release does not list. Sorted.
+   */
+  automaticAddresses(
+    application: Pick<Application, 'id' | 'organizationId'>,
+  ): Promise<{ readonly hostname: string; readonly https: boolean }[]>;
   list(target: ApplicationTarget): Promise<Application[]>;
   /**
    * The organization's nodes, not removed, with a placed replica of the application that their
    * agent last saw running. Node addresses never leave the domain check.
    */
   hosts(application: Pick<Application, 'id' | 'organizationId'>): Promise<ApplicationHost[]>;
-}
-
-/** The control plane's own host name, from `API_PUBLIC_URL`, which no application may claim. */
-export const CONTROL_PLANE_HOST = Symbol('CONTROL_PLANE_HOST');
-
-export const DOMAIN_RESOLVER = Symbol('DomainResolver');
-/** Looks up a hostname's addresses; undefined when the lookup itself failed. */
-export interface DomainResolver {
-  addresses(hostname: string): Promise<readonly string[] | undefined>;
 }
 
 export const APPLICATION_TRANSACTION = Symbol('ApplicationTransaction');

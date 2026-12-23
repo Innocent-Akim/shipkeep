@@ -24,6 +24,7 @@ const node: FleetNode = {
     agent_version: '0.1.0-alpha.3',
   },
   publicAddresses: ['203.0.113.10'],
+  applicationDomain: null,
   leaseEpoch: 3,
   createdAt: '2026-11-06T09:00:00Z',
   lastHeartbeatAt: '2026-11-22T09:59:58Z',
@@ -123,27 +124,73 @@ describe('server view (#264)', () => {
       t: '{n} application',
       count: { n: 2, other: '{n} applications' },
     });
-    expect(view.machine.find((f) => f.label === 'Placement labels')?.value).toBe('region=par');
     expect(view.machine.find((f) => f.label === 'Caddy')?.value).toBeNull();
     expect(view.agent[0]?.value).toEqual({ t: '{s} s ago', values: { s: 2 } });
     expect(view.stats[2]?.sub).toEqual({
       t: 'of {total} · {percent} %',
       values: { total: { bytes: 100 * 2 ** 30 }, percent: 90 },
     });
-    // The worker runs alone here: no replica number.
-    expect(view.rows[2]?.replicaLabel).toBeNull();
+    // One line for the two replicas of web, with their limits together.
+    expect(view.rows.map((row) => row.application)).toEqual(['web', 'worker']);
+    expect(view.rows[1]?.state).toEqual({ t: 'running' });
     expect(view.rows[0]).toEqual({
-      id: 'r1',
+      id: 'app-web',
       application: 'web',
       place: 'Shop · production',
       link: ['/orgs', ORG, 'projects', 'p1', 'environments', 'e1', 'applications', 'app-web'],
-      replica: 0,
-      replicaLabel: '#0',
-      container: 'sk-web-0123456789ab-r1-0',
-      cpu: 0.25,
-      memory: { t: '{v}', values: { v: { bytes: 256 * 2 ** 20 } } },
-      status: { label: 'running', color: 'oklch(0.78 0.13 155)' },
+      containers: 'sk-web-0123456789ab-r1-0\nsk-web-0123456789ab-r1-1',
+      cpu: 0.5,
+      memory: { t: '{v}', values: { v: { bytes: 512 * 2 ** 20 } } },
+      state: {
+        t: '{running} of {n} replica running',
+        count: { n: 2, other: '{running} of {n} replicas running' },
+        values: { running: 2 },
+      },
+      color: 'oklch(0.78 0.13 155)',
+      detail: null,
     });
+  });
+
+  it('gives an application the state of its worst replica', () => {
+    const row = (...states: NodeReplica['state'][]) => {
+      const items = states.map((state, i) => ({
+        ...replica(`r${String(i)}`, 'web', i),
+        state,
+        cpuMillis: 0,
+        memoryBytes: 0,
+      }));
+      const { rows } = serverView(ORG, node, { items, truncated: false }, NOW);
+      return rows.map((one) => [
+        one.state.values?.['running'],
+        one.detail?.t,
+        one.color,
+        one.cpu,
+        one.memory.values?.['v'],
+      ])[0];
+    };
+    const [red, amber] = ['oklch(0.68 0.17 25)', 'oklch(0.80 0.12 80)'];
+    expect(row('running', 'exited', 'restarting')).toEqual([1, 'exited', red, null, '—']);
+    expect(row('restarting', 'running')).toEqual([1, 'restarting', amber, null, '—']);
+    expect(row('running', null)).toEqual([1, 'not reported yet', null, null, '—']);
+  });
+
+  it('never says that all of an application runs when the list is cut inside it', () => {
+    const items = [replica('r1', 'api'), replica('r2', 'web', 0), replica('r3', 'web', 1)];
+    const rows = (truncated: boolean) =>
+      serverView(ORG, node, { items, truncated }, NOW).rows.map((row) => [row.state.t, row.color]);
+    const green = 'oklch(0.78 0.13 155)';
+    expect(rows(false)).toEqual([
+      ['running', green],
+      ['{running} of {n} replica running', green],
+    ]);
+    expect(rows(true)).toEqual([
+      ['running', green],
+      ['{running} of at least {n} replica running', null],
+    ]);
+    // Two environments can each have a "web": their replicas come together.
+    const other = replica('r4', 'web', 0);
+    items.push({ ...other, application: { ...other.application, id: 'app-web-2' } });
+    expect(rows(true).map(([, color]) => color)).toEqual([green, null, null]);
   });
 
   it('says what a single machine keeps for the control plane', () => {
@@ -199,9 +246,9 @@ describe('server view (#264)', () => {
       },
       NOW,
     );
-    expect(view.rows.map((row) => row.status?.label ?? null)).toEqual([
-      'stopped: disk limit',
-      null,
+    expect(view.rows.map((row) => [row.state, row.detail])).toEqual([
+      [{ t: 'stopped: disk limit' }, null],
+      [{ t: 'not reported yet' }, null],
     ]);
   });
 

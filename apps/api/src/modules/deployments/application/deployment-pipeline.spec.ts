@@ -15,6 +15,7 @@ import type { DeploymentRecord, Release } from '../domain/release';
 
 import { dockerVolumeName, type StoredVolume } from '../domain/volumes';
 
+import { ApplicationRoutes } from './application-routes';
 import { ApplicationVolumes } from './application-volumes';
 import { VolumeRestoring } from './volume-restoring';
 import { DeploymentPipeline } from './deployment-pipeline';
@@ -367,6 +368,8 @@ function world(
       released.push(application.id);
       return Promise.resolve([...(options.freed ?? [])]);
     },
+    claimAutomatic: (_application: unknown, hostnames: readonly string[]) =>
+      Promise.resolve({ mine: new Set(hostnames), claimed: [] }),
   } as unknown as ApplicationStore;
   /** When the images nothing needs were asked to go (#217), and the deployment's state by then. */
   const cleanings: { organizationId: string; state: string }[] = [];
@@ -383,9 +386,11 @@ function world(
     // Image applications only here: nothing is built (git-builds.integration.spec.ts builds).
     {
       read: () => Promise.reject(new Error('no repository')),
+      look: () => Promise.reject(new Error('no repository')),
       readForChange: () => Promise.reject(new Error('no repository')),
       writeConfig: () => Promise.reject(new Error('no repository')),
       writtenChange: () => Promise.reject(new Error('no repository')),
+      changePullRequest: () => Promise.reject(new Error('no repository')),
       buildAccess: () => Promise.reject(new Error('no repository')),
       revoke: () => Promise.reject(new Error('no repository')),
       showStatus: () => Promise.reject(new Error('no repository')),
@@ -420,6 +425,7 @@ function world(
         return options.cleaning?.() ?? Promise.resolve();
       },
     },
+    new ApplicationRoutes(applications, bus, 'panel.example.com'),
   );
 
   /** Agents finish every queued action successfully. */
@@ -945,7 +951,7 @@ describe('DeploymentPipeline', () => {
       status: 'ready',
       lastHeartbeatAt: NOW,
       labels: {},
-      facts: { architecture: 'amd64', cpu_count: 1, memory_bytes: 2 ** 30 },
+      facts: { architecture: 'amd64', cpu_count: 1, memory_bytes: 2 ** 29 },
     };
     const serving: StoredAllocation = {
       id: 'alloc-serving',
@@ -954,6 +960,7 @@ describe('DeploymentPipeline', () => {
       nodeId: NODE,
       container: 'sk-billing-api-0123456789ab-r0-0',
       port: 3000,
+      route: { hosts: config.domains ?? [], tls: 'auto' },
       ...DEFAULT_LIMITS,
     };
 
@@ -973,13 +980,13 @@ describe('DeploymentPipeline', () => {
     });
 
     it('refuses it before anything starts on the machine that hosts the control plane (ADR 0021)', async () => {
-      // Two cores, one of them kept for the control plane: the old and the new release need two.
+      // 1 GiB kept for the control plane, and 512 MiB left: the old and the new release need both.
       const shared: NodeView = {
         ...oneCore,
         facts: {
           architecture: 'amd64',
           cpu_count: 2,
-          memory_bytes: 2 ** 31,
+          memory_bytes: 2 ** 30 + 2 ** 29,
           reserved_cpu_millis: 1000,
           reserved_memory_bytes: 2 ** 30,
         },
@@ -995,13 +1002,13 @@ describe('DeploymentPipeline', () => {
     });
 
     it('explains a surge refusal of a later replica, beside the replicas placed before it', async () => {
-      // Three cores, one kept: the old release (one core) and one new replica fit, a second does not.
+      // 1 GiB left: the old release and one new replica fill it, a second does not fit.
       const shared: NodeView = {
         ...oneCore,
         facts: {
           architecture: 'amd64',
           cpu_count: 3,
-          memory_bytes: 2 ** 33,
+          memory_bytes: 2 ** 31,
           reserved_cpu_millis: 1000,
           reserved_memory_bytes: 2 ** 30,
         },
@@ -1022,9 +1029,70 @@ describe('DeploymentPipeline', () => {
       await w.subject.run(ORG, w.deployment.id, () => NOW);
       expect(w.deployment).toMatchObject({
         state: 'failed',
-        error: 'No node can run replica 1 of 1 (edge-1: cpu).',
+        error:
+          'No node can run replica 1 of 1 (edge-1: not enough free memory: a replica reserves 512 MiB and 0 MiB is left; lower resources.memory or place the application on another server).',
       });
       expect(w.allocations).toEqual([]);
+    });
+
+    it('says that a replica reserves a quarter of its CPU limit, and how much is left (ADR 0041)', async () => {
+      const roomy = { ...oneCore, facts: { ...oneCore.facts, memory_bytes: 2 ** 33 } };
+      const beside = async (cpuMillis: number) => {
+        const w = world({
+          nodes: [roomy],
+          neighbours: [{ nodeId: NODE, cpuMillis, memoryBytes: 2 ** 29 }],
+        });
+        await w.subject.run(ORG, w.deployment.id, () => NOW);
+        return w.deployment.error;
+      };
+      expect(await beside(3000)).toBeNull();
+      expect(await beside(3500)).toBe(
+        'No node can run replica 1 of 1 (edge-1: not enough free CPU: a replica reserves 0.25 CPU, a quarter of its limit, and 0.125 CPU is left; lower resources.cpu or place the application on another server).',
+      );
+      // Rounded apart, like memory.
+      expect(await beside(3001)).toContain('and 0.249 CPU is left;');
+    });
+
+    it('says that a limit is above the CPU of the server, however free it is', async () => {
+      const w = world({
+        nodes: [{ ...oneCore, facts: { ...oneCore.facts, memory_bytes: 2 ** 33 } }],
+        config: { ...config, resources: { cpu: '1500m' } },
+      });
+      await w.subject.run(ORG, w.deployment.id, () => NOW);
+      expect(w.deployment.error).toBe(
+        "No node can run replica 1 of 1 (edge-1: a replica's limit of 1.5 CPU is above the 1 CPU it has for applications; lower resources.cpu or place the application on another server).",
+      );
+    });
+
+    it('says how much is left beside the replicas placed before the one that does not fit', async () => {
+      const w = world({
+        nodes: [{ ...oneCore, facts: { ...oneCore.facts, memory_bytes: 700 * 2 ** 20 } }],
+        config: { ...config, resources: { cpu: '100m', memory: '256Mi' }, scale: { replicas: 3 } },
+      });
+      await w.subject.run(ORG, w.deployment.id, () => NOW);
+      expect(w.deployment.error).toBe(
+        'No node can run replica 3 of 3 (edge-1: not enough free memory: a replica reserves 256 MiB and 188 MiB is left; lower resources.memory or place the application on another server).',
+      );
+    });
+
+    it('never shows the amount asked and the amount left as the same number', async () => {
+      const w = world({
+        nodes: [{ ...oneCore, facts: { ...oneCore.facts, memory_bytes: 244 * 2 ** 20 } }],
+        config: { ...config, resources: { memory: '256M' } },
+      });
+      await w.subject.run(ORG, w.deployment.id, () => NOW);
+      expect(w.deployment.error).toContain('a replica reserves 245 MiB and 244 MiB is left;');
+    });
+
+    it('says when a node has nothing for applications, unreported or all reserved', async () => {
+      const { cpu_count: _, ...unreported } = oneCore.facts;
+      for (const facts of [unreported, { ...oneCore.facts, reserved_cpu_millis: 2000 }]) {
+        const w = world({ nodes: [{ ...oneCore, facts }] });
+        await w.subject.run(ORG, w.deployment.id, () => NOW);
+        expect(w.deployment.error).toBe(
+          'No node can run replica 1 of 1 (edge-1: it has no CPU for applications: its agent reported none, or the control plane keeps all of it).',
+        );
+      }
     });
   });
 
@@ -1149,6 +1217,7 @@ describe('DeploymentPipeline', () => {
       nodeId,
       container: `sk-billing-api-0123456789ab-r1-${String(index)}`,
       port: 3000,
+      route: { hosts: config.domains ?? [], tls: 'auto' },
       ...DEFAULT_LIMITS,
     });
 
@@ -1269,6 +1338,50 @@ describe('DeploymentPipeline', () => {
       expect(credentialsOf(pull)).toMatchObject({ server: 'docker.io', username: 'deploy-bot' });
     });
 
+    it('waits for the port of a route as the agent of its server can (ADR 0039)', async () => {
+      const checked = async (agentVersion: string, run: ShipkeepConfig['run']) => {
+        const w = world({
+          config: { ...config, ...(run ? { run } : {}) },
+          nodes: [
+            {
+              id: NODE,
+              name: 'edge-1',
+              status: 'ready',
+              lastHeartbeatAt: NOW,
+              labels: {},
+              facts: { ...READY_FACTS, agent_version: agentVersion },
+            },
+          ],
+        });
+        for (let round = 0; round < 12; round++) {
+          await w.subject.run(ORG, w.deployment.id, () => NOW);
+          const action = [...w.queued.values()].find(({ kind }) => kind === 'healthCheck');
+          if (action?.action.case === 'healthCheck') return action.action.value.spec;
+          w.agentsFinish();
+        }
+        throw new Error('No health check was asked.');
+      };
+      const port = { case: 'tcpPort', value: 3000 };
+      expect(await checked('0.1.0', { port: 3000 })).toMatchObject({
+        probe: port,
+        interval: { seconds: 1n },
+        unhealthyThreshold: 0,
+      });
+      expect(await checked('0.1.0-beta.7', { port: 3000 })).toMatchObject({
+        probe: port,
+        interval: { seconds: 12n },
+        unhealthyThreshold: 10,
+      });
+      // The check of a path is the same for both.
+      expect(
+        await checked('0.1.0-beta.7', { port: 3000, healthcheck: { path: '/health' } }),
+      ).toMatchObject({
+        probe: { case: 'httpPath', value: '/health' },
+        interval: { seconds: 5n },
+        unhealthyThreshold: 0,
+      });
+    });
+
     describe('on a server whose agent predates the Docker Hub rule', () => {
       const node = (agentVersion: string): NodeView => ({
         id: NODE,
@@ -1371,6 +1484,7 @@ describe('DeploymentPipeline', () => {
       nodeId,
       container: `sk-billing-api-0123456789ab-r0-${String(index)}`,
       port: 3000,
+      route: { hosts: ['old.acme.example.com'], tls: 'auto' },
       ...DEFAULT_LIMITS,
     });
     const recreating = (options: Parameters<typeof world>[0] = {}) =>

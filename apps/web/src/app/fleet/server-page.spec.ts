@@ -24,6 +24,7 @@ const node = {
     agent_version: '0.1.0-alpha.3',
   },
   publicAddresses: [] as string[],
+  applicationDomain: null,
   leaseEpoch: 3,
   createdAt: '2026-11-06T09:00:00Z',
   lastHeartbeatAt: new Date(Date.now() - 3000).toISOString(),
@@ -103,7 +104,6 @@ describe('server page (#264)', () => {
     expect(text).toContain('agent 0.1.0-alpha.3');
     expect(text).toContain('edge-1.example.com · Ubuntu 24.04');
     expect(text).toContain('8 GiB');
-    expect(text).toContain('region=par');
     expect(text).toContain('None declared');
     // What is not built yet has no button.
     const buttons = [...element().querySelectorAll('button')].map((one) => one.textContent.trim());
@@ -120,7 +120,7 @@ describe('server page (#264)', () => {
     expect(table).toContain('0.25');
     expect(table).toContain('256 MiB');
     expect(table).toContain('running');
-    expect(table).not.toContain('Only the first 200 replicas are listed.');
+    expect(table).not.toContain('Only the first 200 replicas are counted.');
   });
 
   it('sets its public addresses from its own page, not only from the list', async () => {
@@ -148,6 +148,43 @@ describe('server page (#264)', () => {
     expect(element().querySelector('#public-addresses')).toBeNull();
     expect(element().textContent).toContain('203.0.113.10');
     expect(element().textContent).not.toContain('None declared');
+  });
+
+  it('sets the domain of its applications, one form at a time (ADR 0039)', async () => {
+    const domain = `${BASE}/nodes/${NODE}/application-domain`;
+    const addressed = { ...node, publicAddresses: ['8.8.8.8'] };
+    routes[`GET ${BASE}/nodes/${NODE}`] = () => json(addressed);
+    routes[`POST ${domain}/check`] = () =>
+      json({
+        hostname: 'check.apps.example.com',
+        status: 'public',
+        match: 'serving',
+        addresses: ['8.8.8.8'],
+      });
+    routes[`POST ${domain}`] = () => json({ ...addressed, applicationDomain: 'apps.example.com' });
+    await open(`/orgs/${ORG}/servers/${NODE}`);
+    expect(element().textContent).toContain('None: they get a test address in plain HTTP');
+    const edit = async (label: string) => {
+      element().querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)?.click();
+      await harness.fixture.whenStable();
+      harness.fixture.detectChanges();
+    };
+    await edit('Edit the public addresses of edge-1');
+    expect(element().querySelector('#public-addresses')).not.toBeNull();
+    await edit('Edit the domain for the applications of edge-1');
+    expect(element().querySelector('#public-addresses')).toBeNull();
+    const field = element().querySelector<HTMLInputElement>('#application-domain');
+    if (!field) throw new Error('no field');
+    field.value = 'apps.example.com';
+    field.dispatchEvent(new Event('input'));
+    field.closest('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
+    for (let i = 0; i < 6; i++) {
+      await harness.fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    harness.fixture.detectChanges();
+    expect(element().querySelector('#application-domain')).toBeNull();
+    expect(element().textContent).toContain('*.apps.example.com');
   });
 
   it('lists its volumes with what each holds, and says what closes it (ADR 0038)', async () => {
@@ -220,7 +257,7 @@ describe('server page (#264)', () => {
     expect(element().textContent).toContain('8 Gio');
     await open(`/orgs/${ORG}/servers/${NODE}?section=resources`);
     expect(element().textContent).toContain('Aucune réplique ne tourne sur ce serveur.');
-    expect(element().textContent).toContain('Seules les 200 premières répliques sont listées.');
+    expect(element().textContent).toContain('Seules les 200 premières répliques sont comptées.');
     // A quarter of a core, with the French decimal comma.
     routes[`GET ${BASE}/nodes/${NODE}/replicas`] = () =>
       json({ items: [replica], truncated: false });
@@ -229,6 +266,20 @@ describe('server page (#264)', () => {
     expect(element().textContent).toContain('0,25');
     expect(element().textContent).toContain('256 Mio');
     expect(element().textContent).not.toContain('0.25');
+  });
+
+  it('lists an application once, however many replicas it has', async () => {
+    routes[`GET ${BASE}/nodes/${NODE}/replicas`] = () =>
+      json({
+        items: [replica, { ...replica, id: 'second', replica: 1, state: 'exited' }],
+        truncated: false,
+      });
+    await open(`/orgs/${ORG}/servers/${NODE}?section=resources`);
+    const names = [...element().querySelectorAll('a')].filter((a) => a.textContent === 'shop-web');
+    expect(names).toHaveLength(1);
+    expect(element().textContent).toContain('1 of 2 replicas running');
+    expect(element().textContent).toContain('exited');
+    expect(element().textContent).toContain('512 MiB');
   });
 
   it('says when the server is not there', async () => {
