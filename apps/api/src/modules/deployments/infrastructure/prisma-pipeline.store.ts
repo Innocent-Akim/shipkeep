@@ -70,6 +70,7 @@ export class PrismaPipelineStore implements PipelineStore {
               nodeId: row.nodeId,
               container: row.container,
               port: row.port,
+              route: { hosts: row.routeHosts, tls: row.routeTls === 'off' ? 'off' : 'auto' },
               cpuMillis: row.cpuMillis,
               memoryBytes: Number(row.memoryBytes),
               ...(row.node.status === 'removed' ? { serverRemoved: true } : {}),
@@ -95,6 +96,8 @@ export class PrismaPipelineStore implements PipelineStore {
         replica: replica.index,
         container: replica.container,
         port: replica.port,
+        routeHosts: [...replica.route.hosts],
+        routeTls: replica.route.tls,
         cpuMillis: replica.cpuMillis,
         memoryBytes: BigInt(replica.memoryBytes),
         state: 'placed',
@@ -187,6 +190,8 @@ export class PrismaPipelineStore implements PipelineStore {
       wireguardIp: row.wireguardIp,
       wireguardPublicKey: row.wireguardPublicKey,
       privateNetworkUnready: row.privateNetworkUnready,
+      applicationDomain: row.applicationDomain,
+      publicAddresses: row.publicAddresses,
     }));
   }
 

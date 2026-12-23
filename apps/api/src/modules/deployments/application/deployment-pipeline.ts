@@ -74,6 +74,7 @@ import {
   VOLUME_COPIES,
   type VolumeCopies,
 } from './ports';
+import { ApplicationRoutes } from './application-routes';
 import { ApplicationVolumes } from './application-volumes';
 import { placeRelease } from './release-placement';
 import { VolumeRestoring } from './volume-restoring';
@@ -142,6 +143,7 @@ export class DeploymentPipeline {
     @Inject(VOLUME_COPIES) private readonly copies: Pick<VolumeCopies, 'pausing'>,
     private readonly restoring: VolumeRestoring,
     @Inject(SERVER_IMAGE_CLEANING) private readonly images: ServerImageCleaning,
+    private readonly routes: ApplicationRoutes,
   ) {}
 
   /**
@@ -408,9 +410,8 @@ export class DeploymentPipeline {
     const previous = replaced.filter((a) => !a.serverRemoved);
     const ownReplicas =
       stopping || maintenance ? [] : allocations.filter((a) => a.releaseId === release.id);
-    // The route before this deployment matched the hostnames of the release it served: the newest
-    // of the previous replicas', read from that release, which never changes (issue #485). A
-    // maintenance change keeps the release, and so its hostnames.
+    // The release that serves: the newest of the previous replicas'. Their routes are the ones to
+    // put back (issue #485). A maintenance change keeps the release.
     const servedBy = maintenance ? release : await this.newestRelease(previous, release.id);
     const restoring =
       deployment.trigger === 'restore' ? await this.restoring.volumes.of(deployment.id) : [];
@@ -447,7 +448,6 @@ export class DeploymentPipeline {
           ? ownReplicas.filter((a) => !a.serverRemoved)
           : ownReplicas,
         previous,
-        previousHosts: [...(servedBy?.config.domains ?? [])],
         serving: previous.filter((a) => a.releaseId === servedBy?.id),
         servingHealth: servedBy ? servingHealth(servedBy) : null,
         volumes: releaseVolumes(release.config, volumes, ownReplicas[0]?.nodeId, restoring),
@@ -512,11 +512,13 @@ export class DeploymentPipeline {
         { nodes, load, now },
       );
       if ('failure' in placed) return this.failInTransaction(loaded, placed.failure, now);
-      const allocations = placed.nodes.map((node, index) => ({
+      const routed = await this.routes.on(application, config, placed.nodes, now);
+      const allocations = routed.map(({ node, route }, index) => ({
         index,
         nodeId: node.id,
         container: containerName(application, context.release.number, index),
         port: config.run?.port ?? 0,
+        route,
         // What placement reserved, which is also what the container plan enforces.
         ...placed.resources,
       }));
