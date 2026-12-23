@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -122,6 +123,33 @@ func TestFollowedLogsPrintEachLineOnce(t *testing.T) {
 		query := (*queries)[index]
 		if query.Get("from") != want.from || query.Get("key") != want.key || query.Get("order") != want.order {
 			t.Fatalf("read %d asked %v, want %v", index, query, want)
+		}
+	}
+}
+
+func TestLogsReadAPageOfTheLongestLines(t *testing.T) {
+	t.Parallel()
+	// 16 KiB is the longest line kept, and 500 the most of one answer: 8 MiB.
+	now := time.Now().UTC().Truncate(time.Second)
+	page := make([]any, 0, logsLimit)
+	for index := range logsLimit {
+		page = append(page, aLine(now.Add(time.Duration(index)*time.Millisecond).Format(logsTime), strings.Repeat("x", 16<<10)))
+	}
+	newest := slices.Clone(page)
+	slices.Reverse(newest)
+	for name, one := range map[string]struct {
+		args    []string
+		answers []map[string]any
+	}{
+		"at once":  {logsArgs("--lines", "500"), []map[string]any{logsOf(newest...)}},
+		"followed": {logsArgs("--follow"), []map[string]any{logsOf(), logsOf(page...)}},
+	} {
+		h, _, ctx := logsServer(t, one.answers...)
+		if code := h.app.Run(ctx, one.args); code != 0 {
+			t.Fatalf("%s: exit %d: %s", name, code, h.err)
+		}
+		if shown := strings.Count(h.out.String(), "\n"); shown != logsLimit {
+			t.Fatalf("%s: %d lines, want %d", name, shown, logsLimit)
 		}
 	}
 }

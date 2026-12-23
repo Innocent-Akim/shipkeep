@@ -24,6 +24,9 @@ const (
 	clockMargin = time.Minute
 	// logsLimit is the most lines of one answer.
 	logsLimit = 500
+	// largestLogs is the most bytes of one answer: what the control plane itself takes from its log
+	// store. A line holds up to 16 KiB, so a page of them passes what the other routes ever send.
+	largestLogs = 16 << 20
 	// logsOverlap is how far before its newest line a follow reads again: lines of several servers
 	// arrive in batches, so an earlier one can come after a later one.
 	logsOverlap = 3 * time.Second
@@ -172,6 +175,7 @@ func (a *App) showLogs(
 	ctx context.Context, api *client.Client, route string, filters url.Values, flags logsFlags,
 	origin func(logLine) string,
 ) error {
+	api = api.Accepting(largestLogs)
 	if *flags.text != "" {
 		filters.Set("text", *flags.text)
 	}
