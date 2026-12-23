@@ -1,8 +1,12 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
 import { ModulesContainer, Reflector } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { allowsTenantAction, BEARER_GRANTS } from '@shipkeep/domain';
 
 import { AppModule } from './app.module';
+import { ANY_TOKEN } from './modules/identity/interface/api-token-access';
 import { type RouteRow, routeInventory } from './testing/route-inventory';
 import {
   type TenantActor,
@@ -93,7 +97,7 @@ function markdown(routes: readonly RouteRow[]): string {
     'domain policy. Do not edit by hand: run the API unit tests with `-u` and review the diff.',
     '',
     '`yes`/`no`: decision for a session of that actor. Bearer: permission a scoped API token needs',
-    '(`-`: sessions only).',
+    '(`-`: sessions only; `any token`: whatever its scopes, about the token itself).',
     '',
     `| Method | Path | Access | Bearer | ${tenantActors.join(' | ')} |`,
     `| --- | --- | --- | --- |${' --- |'.repeat(tenantActors.length)}`,
@@ -188,9 +192,28 @@ describe('route and role matrix', () => {
       expect(route.anonymous, route.path).toBe(false);
       if (route.access?.kind === 'tenant')
         expect(route.bearer, route.path).toBe(route.access.permission);
-      else expect(route.bearer, route.path).toBe('profile.read');
+      // One route answers any token, about itself (ADR 0040). A second one needs a review here.
+      else
+        expect(route.bearer, route.path).toBe(
+          route.path === '/auth/api-token' ? ANY_TOKEN : 'profile.read',
+        );
       expect(route.path, route.path).not.toMatch(/\/(members|bindings|api-tokens)(\/|$)/);
     }
+  });
+
+  it('says in the contract which routes accept a token, and says it of no other', async () => {
+    const contract = JSON.parse(await readFile(join(__dirname, '../openapi.json'), 'utf8')) as {
+      paths: Record<string, Record<string, { security?: Record<string, unknown>[] }>>;
+    };
+    const documented = Object.entries(contract.paths).flatMap(([path, operations]) =>
+      Object.entries(operations)
+        .filter(([, operation]) => operation.security?.some((way) => 'apiToken' in way))
+        .map(([method]) => `${method.toUpperCase()} ${path}`),
+    );
+    const accepted = routes
+      .filter((route) => route.bearer !== undefined)
+      .map((route) => `${route.method} /api/v1${route.path.replace(/:(\w+)/g, '{$1}')}`);
+    expect(documented.sort()).toEqual(accepted.sort());
   });
 
   it('names routes that exist where a command asks for more than its route', () => {
