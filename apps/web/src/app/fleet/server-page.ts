@@ -21,6 +21,7 @@ import { type IconName } from '../shell/icons';
 import { I18n, LocalDate, T } from '../ui/i18n';
 import { Notice } from '../ui/notice';
 
+import { ApplicationDomainEditor } from './application-domain-editor';
 import { ControlPlaneUpgrades } from './control-plane-upgrades';
 import {
   FleetApi,
@@ -60,6 +61,7 @@ const COLUMNS =
 @Component({
   selector: 'sk-server-page',
   imports: [
+    ApplicationDomainEditor,
     ControlPlaneUpgrades,
     Icon,
     LocalDate,
@@ -286,7 +288,8 @@ const COLUMNS =
                           <div class="field-label">{{ f.label | t }}</div>
                           <div class="flex min-w-0 items-center gap-3">
                             <div
-                              class="min-w-0 flex-1 truncate text-[13px]"
+                              class="min-w-0 flex-1 text-[13px]"
+                              [class.truncate]="f.value"
                               [class.font-mono]="f.mono && f.value"
                               [class.text-dim]="!f.value"
                             >
@@ -301,9 +304,23 @@ const COLUMNS =
                                 [attr.aria-label]="
                                   'Edit the public addresses of {name}' | t: { name: n.name }
                                 "
-                                (click)="editing.set(n)"
+                                (click)="domainOf.set(null); editing.set(n)"
                               >
                                 {{ (n.publicAddresses.length ? 'Change' : 'Set') | t }}
+                              </button>
+                            }
+                            @if (f.label === 'Domain for applications' && node(); as n) {
+                              <button
+                                type="button"
+                                class="btn btn-xs shrink-0"
+                                [disabled]="addressesSaving()"
+                                [attr.aria-label]="
+                                  'Edit the domain for the applications of {name}'
+                                    | t: { name: n.name }
+                                "
+                                (click)="editing.set(null); domainOf.set(n)"
+                              >
+                                {{ (n.applicationDomain ? 'Change' : 'Set') | t }}
                               </button>
                             }
                           </div>
@@ -323,6 +340,16 @@ const COLUMNS =
                         [node]="n"
                         (saved)="addressesSaved($event)"
                         (cancelled)="editing.set(null)"
+                        (saving)="addressesSaving.set($event)"
+                      />
+                    }
+                    @if (domainOf(); as n) {
+                      <sk-application-domain-editor
+                        [organizationId]="organizationId()"
+                        [node]="n"
+                        (saved)="addressesSaved($event)"
+                        (declared)="shown($event)"
+                        (cancelled)="domainOf.set(null)"
                         (saving)="addressesSaving.set($event)"
                       />
                     }
@@ -376,6 +403,8 @@ export class ServerPage {
   protected readonly node = signal<FleetNode | null>(null);
   /** The server whose public addresses are being edited, as it was when the editor opened. */
   protected readonly editing = signal<FleetNode | null>(null);
+  /** The server whose domain for applications is being edited; never both editors at once. */
+  protected readonly domainOf = signal<FleetNode | null>(null);
   protected readonly addressesSaving = signal(false);
   private readonly replicas = signal<NodeReplicaList | null>(null);
   /** Null when they cannot be read: the rest of the page does not need them. */
@@ -407,6 +436,7 @@ export class ServerPage {
       untracked(() => {
         this.node.set(null);
         this.editing.set(null);
+        this.domainOf.set(null);
         // A save under way for the server before ends with its editor: nothing would clear it.
         this.addressesSaving.set(false);
         this.replicas.set(null);
@@ -486,10 +516,15 @@ export class ServerPage {
 
   /** The saved server comes back from the editor: the page shows its addresses at once. */
   protected addressesSaved(node: FleetNode): void {
-    // A read that began before the save would put the old addresses back.
+    this.shown(node);
+    this.editing.set(null);
+    this.domainOf.set(null);
+    this.addressesSaving.set(false);
+  }
+
+  protected shown(node: FleetNode): void {
+    // A read that began before the save would put the old values back.
     this.#revision++;
     this.node.set(node);
-    this.editing.set(null);
-    this.addressesSaving.set(false);
   }
 }
