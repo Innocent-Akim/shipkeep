@@ -297,11 +297,62 @@ done
   [[ $(stat -c %a "$caddy_sysctl_file") == 644 && $(<"$caddy_sysctl_file") == "$(caddy_sysctl)" ]] || die 'the Caddy sysctl file is not written'
 ) || exit 1
 # A fresh installation and a migration both apply it, and a fresh one refuses a machine that has it.
-[[ $(grep -c '^  install_caddy_sysctl$' deploy/install.sh) == 2 ]] || die 'the installation or the migration does not apply the Caddy sysctl'
+[[ $(grep -c '^ *install_caddy_sysctl$' deploy/install.sh) == 2 ]] || die 'the installation or the migration does not apply the Caddy sysctl'
 # shellcheck disable=SC2016 # the installer's lines, as written
 grep -q '^  for path in .* "$caddy_sysctl_file"; do$' deploy/install.sh || die 'a migration does not check the Caddy sysctl file first'
 # shellcheck disable=SC2016 # the installer's lines, as written
 grep -q '^for path in /etc/shipkeep .* "$caddy_sysctl_file" "$build_disk_image" .*; do$' deploy/install.sh || die 'a fresh installation overwrites a Caddy sysctl file'
+# While another program holds the locks of apt or dpkg, as a new server's own updates do, both
+# installers wait and say so once. Anything else that fails does so at once, with its own status.
+for installer in deploy/install.sh deploy/control-plane/install.sh; do
+  for said in 'E: Could not get lock /var/lib/apt/lists/lock. It is held by process 812 (apt-get)' 'dpkg: error: dpkg frontend lock was locked by another process with pid 812' 'E: The repository is not signed.'; do
+    (
+      # shellcheck source=/dev/null
+      . "$installer"
+      # shellcheck disable=SC2034 # once_free reads it
+      lock_pause=0
+      : >"$work/tries"
+      # shellcheck disable=SC2329 # once_free calls it
+      busy() {
+        echo try >>"$work/tries"
+        (($(wc -l <"$work/tries") > 3)) && echo refreshed && return
+        printf '%s\n' "$said"
+        return 100
+      }
+      status=0
+      once_free busy 2>"$work/said" || status=$?
+      # shellcheck disable=SC2154 # once_free sets apt_said
+      if [[ $said == *signed* ]]; then
+        [[ $status == 100 && $(wc -l <"$work/tries") == 1 && $apt_said == "$said" && ! -s $work/said ]]
+      else
+        [[ $status == 0 && $(wc -l <"$work/tries") == 4 && $apt_said == refreshed && $(grep -c 'Waiting until it is done' "$work/said") == 1 ]]
+      fi
+    ) || die "$installer does not wait for apt as it should: $said"
+  done
+  # Every use of apt goes through what waits.
+  [[ $(grep -c 'apt-get' "$installer") == "$(grep -cE 'once_free apt-get update|^install_packages\(\) \{ apt-get install -y .*DPkg::Lock::Timeout=900 ' "$installer")" ]] || die "$installer calls apt-get without waiting for its locks"
+done
+# What a run that was cut left half installed is finished by dpkg, or by apt when a dependency is not
+# there yet (docker-ce unpacked before nftables). apt removes nothing for that.
+while IFS='|' read -r broken expected status; do
+  (
+    # shellcheck source=/dev/null
+    . deploy/install.sh
+    : >"$work/ran"
+    # shellcheck disable=SC2329 # once_free calls it
+    dpkg() { echo "dpkg $*" >>"$work/ran"; [[ $broken != *dpkg* ]]; }
+    # shellcheck disable=SC2329 # once_free and install_packages call it
+    apt-get() { echo "$1" >>"$work/ran"; [[ $1 != install || " $* " == *' --fix-broken --no-remove '* ]] && [[ $broken != *"$1"* ]]; }
+    ended=0
+    finish_packages 2>/dev/null || ended=$?
+    [[ $(paste -sd , "$work/ran") == "$expected" && $((ended > 0)) == "$status" ]]
+  ) || die "half installed packages are not finished when '$broken' fails: $(cat "$work/ran")"
+done <<'PACKAGES'
+|dpkg --configure -a|0
+dpkg|dpkg --configure -a,update,install|0
+dpkg update|dpkg --configure -a,update|1
+dpkg install|dpkg --configure -a,update,install|1
+PACKAGES
 # A server that is not ready (#972): the list of what is in the way, then a question for each entry
 # that has one, with ss, systemctl, apt-get, ufw, Docker and Caddy replaced. $1 is what the person
 # types, or - without a terminal. The rest are what the server has: port=<protocol>:<port>:<pid>,
@@ -748,7 +799,7 @@ grep -q '^  docker_accepts_mark || fail ' deploy/install.sh || die 'the restart 
 # does: a server installed long ago may hold stale lists, or none. A refresh that fails goes on,
 # with a message: a server that migrated before this refresh still does.
 # shellcheck disable=SC2016 # the installer's lines, as written
-migrate_update=$(grep -n '^  apt-get update -qq </dev/null ||$' deploy/install.sh | cut -d: -f1 | while read -r line; do
+migrate_update=$(grep -n '^  update_packages ||$' deploy/install.sh | cut -d: -f1 | while read -r line; do
   ((line > $(grep -n '^  # Changes start here' deploy/install.sh | cut -d: -f1))) && echo "$line" && break
 done)
 # shellcheck disable=SC2016 # as above
@@ -765,4 +816,7 @@ fi
 # shellcheck source=/dev/null
 . deploy/docker-repository-test.sh
 check_docker_repository deploy/install.sh "$work/apt"
-printf 'Installer input, redaction, signing-key, egress, private network mark, server that is not ready, single-machine, control-plane-only and migration checks passed.\n'
+# shellcheck source=/dev/null
+. deploy/pairing-test.sh
+check_pairing "$work/pairing"
+printf 'Installer input, redaction, signing-key, egress, private network mark, server that is not ready, single-machine, control-plane-only, migration and pairing checks passed.\n'
