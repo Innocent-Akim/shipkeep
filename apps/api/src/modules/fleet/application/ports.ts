@@ -14,6 +14,7 @@ import type {
   ControlPlaneRelease,
   ControlPlaneUpgradeAction,
 } from '../domain/control-plane-upgrade';
+import type { InstallerPins } from '../domain/first-boot';
 import type { JoinTokenRecord } from '../domain/join-token';
 import type { NodeCertificateRecord, NodeFacts, NodeRecord, NodeStatus } from '../domain/node';
 import type { NodeCredential, NodeIdentity } from '../domain/node-identity';
@@ -116,10 +117,26 @@ export interface ServerPairingStore {
   giveToken(server: PairingCandidate, joinTokenId: string): Promise<void>;
   /** The server that was given this join token, if one was. */
   byToken(organizationId: string, joinTokenId: string): Promise<PairingCandidate | undefined>;
-  /** Whether a server accepted under this name is still to enroll. */
-  nameAwaited(organizationId: string, name: string, now: Date): Promise<boolean>;
+  /**
+   * Whether a server accepted or ordered under this name is still to enroll. The pairing `except`
+   * does not count: it is the one the name is for.
+   */
+  nameAwaited(
+    organizationId: string,
+    name: string,
+    now: Date,
+    except: string | null,
+  ): Promise<boolean>;
+  /** Keeps the addresses the provider gave to the server that was ordered. */
+  expect(organizationId: string, pairingId: string, addresses: readonly string[]): Promise<void>;
   /** Deletes the pairings of the organization that were over by `before`, and their servers. */
   deleteOver(organizationId: string, before: Date): Promise<void>;
+}
+
+export const INSTALLER_SOURCE = Symbol('InstallerSource');
+/** The installer that this control plane serves; without pins where it serves none. */
+export interface InstallerSource {
+  pins(): Promise<InstallerPins | undefined>;
 }
 
 export const WIREGUARD_STORE = Symbol('WIREGUARD_STORE');
