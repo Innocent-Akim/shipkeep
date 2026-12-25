@@ -1,4 +1,3 @@
-import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -26,6 +25,7 @@ import { ReachCheck } from './reach-check';
 import { Said } from './said';
 import { ServerAcceptance } from './server-acceptance';
 import { ServerCreation } from './server-creation';
+import { GuidedOrder, isGuided, isHost, ServerHosts } from './server-hosts';
 import type { ServerOrder } from './server-orders-api';
 import { installationRows, overReason, pairingView, reachRow } from './server-pairing-view';
 import { ServerReady } from './server-ready';
@@ -33,6 +33,8 @@ import { ServerSteps } from './server-steps';
 import type { Text } from './server-view';
 
 const POLL_MS = 2500;
+/** The three ways on the card. */
+type Way = 'here' | 'create' | 'first-boot';
 
 /**
  * Adding a server (ADR 0043): a command without a secret, the server that presents itself, its
@@ -42,11 +44,12 @@ const POLL_MS = 2500;
 @Component({
   selector: 'sk-server-pairing',
   imports: [
+    GuidedOrder,
     Icon,
-    NgTemplateOutlet,
     Said,
     ServerAcceptance,
     ServerCreation,
+    ServerHosts,
     ServerReady,
     ServerSteps,
     T,
@@ -108,28 +111,56 @@ const POLL_MS = 2500;
         </div>
       </div>
       <div class="p-5 max-sm:p-4">
+        <!-- Outside the switch: the choice keeps the keyboard's focus when what follows it changes. -->
+        @if (stage() === 'hetzner' || stage() === 'command') {
+          <div class="mb-5 flex flex-col gap-4">
+            <div
+              class="seg self-start max-sm:self-stretch"
+              role="group"
+              [attr.aria-label]="'Where the server is' | t"
+            >
+              @for (choice of choices; track choice.key) {
+                <button
+                  type="button"
+                  class="text-[12.5px]! max-sm:flex-1 max-sm:px-1!"
+                  [attr.aria-pressed]="way() === choice.key"
+                  (click)="choose(choice.key)"
+                >
+                  @if (choice.short; as short) {
+                    <span class="sm:hidden">{{ short | t }}</span>
+                  }
+                  <span [class.max-sm:hidden]="choice.short">{{ choice.label | t }}</span>
+                </button>
+              }
+            </div>
+            @if (host(); as chosen) {
+              <sk-server-hosts [host]="chosen" (chosen)="go($event)" />
+            }
+          </div>
+        }
         @switch (stage()) {
           @case ('hetzner') {
-            <div class="flex flex-col gap-5">
-              <ng-container [ngTemplateOutlet]="ways" />
-              <sk-server-creation
-                [organizationId]="organizationId()"
-                (ordered)="ordered.emit($event)"
-              />
-            </div>
+            <sk-server-creation
+              [organizationId]="organizationId()"
+              (ordered)="ordered.emit($event)"
+            />
           }
           @case ('command') {
             <div class="flex flex-col gap-4">
-              <ng-container [ngTemplateOutlet]="ways" />
+              @if (guided(); as host) {
+                <sk-guided-order [host]="host" />
+              }
               @if (install(); as shown) {
-                <p class="m-0 text-[13.5px] leading-[1.55] text-fg2">
-                  {{
-                    (firstBoot()
-                      ? 'At your provider, choose Ubuntu 24.04 and paste this script where it asks for a first-boot script. It may call it cloud-init or user data.'
-                      : 'Run these lines on the server: Ubuntu 24.04, with an account that can use sudo.'
-                    ) | t
-                  }}
-                </p>
+                @if (!guided()) {
+                  <p class="m-0 text-[13.5px] leading-[1.55] text-fg2">
+                    {{
+                      (firstBoot()
+                        ? 'At your provider, choose Ubuntu 24.04 and paste this script where it asks for a first-boot script. It may call it cloud-init or user data.'
+                        : 'Run these lines on the server: Ubuntu 24.04, with an account that can use sudo.'
+                      ) | t
+                    }}
+                  </p>
+                }
                 <pre
                   class="code-box"
                   tabindex="0"
@@ -278,27 +309,6 @@ const POLL_MS = 2500;
             </div>
           }
         }
-        <ng-template #ways>
-          <div
-            class="seg self-start max-sm:self-stretch"
-            role="group"
-            [attr.aria-label]="'Where the server is' | t"
-          >
-            @for (choice of places; track choice.key) {
-              <button
-                type="button"
-                class="text-[12.5px]! max-sm:flex-1 max-sm:px-1!"
-                [attr.aria-pressed]="place() === choice.key"
-                (click)="choose(choice.key)"
-              >
-                @if (choice.short; as short) {
-                  <span class="sm:hidden">{{ short }}</span>
-                }
-                <span [class.max-sm:hidden]="choice.short">{{ choice.label | t }}</span>
-              </button>
-            }
-          </div>
-        </ng-template>
         @if (unread()) {
           <p class="m-0 mt-4 text-[12.5px] text-mute" role="status">
             {{ 'The control plane does not answer. This page keeps asking.' | t }}
@@ -341,16 +351,29 @@ export class ServerPairing {
     const at = ['command', 'presents', 'installing'].indexOf(this.stage());
     return at < 0 ? null : at;
   });
-  protected readonly places: readonly {
-    readonly key: Place;
+  protected readonly choices: readonly {
+    readonly key: Way;
     readonly label: string;
     /** On a phone, where the three share the width. */
     readonly short?: string;
   }[] = [
     { key: 'here', label: 'I have a server' },
-    { key: 'hetzner', label: 'Create at Hetzner', short: 'Hetzner' },
+    { key: 'create', label: 'Create a server', short: 'Create' },
     { key: 'first-boot', label: 'Another provider' },
   ];
+  /** The provider chosen, when the server is created at one that Shipkeep knows. */
+  protected readonly host = computed(() => {
+    const place = this.place();
+    return isHost(place) ? place : null;
+  });
+  protected readonly guided = computed(() => {
+    const place = this.place();
+    return isGuided(place) ? place : null;
+  });
+  protected readonly way = computed((): Way => {
+    const place = this.place();
+    return isHost(place) ? 'create' : place;
+  });
   protected readonly firstBoot = computed(() => this.place() === 'first-boot');
   protected readonly explained = computed(() => [
     this.firstBoot()
@@ -557,7 +580,10 @@ export class ServerPairing {
   protected lines(install: PairingInstall): string {
     return this.firstBoot() ? install.firstBoot : install.command;
   }
-  protected choose(place: Place): void {
+  protected choose(way: Way): void {
+    if (way !== this.way()) this.go(way === 'create' ? 'hetzner' : way);
+  }
+  protected go(place: Place): void {
     const ordering = this.place() === 'hetzner';
     this.place.set(place);
     this.clipboard.reset();
