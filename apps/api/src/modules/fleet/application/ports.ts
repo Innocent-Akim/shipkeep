@@ -178,6 +178,7 @@ export interface WireGuardStore {
 
 export interface NodeStore {
   insert(node: NodeRecord): Promise<void>;
+  /** The server of the organization with this name; a removed one has given it up. */
   findByName(organizationId: string, name: string): Promise<NodeRecord | undefined>;
   /** A server of the organization with this public address, removed ones left out. */
   findByAddress(organizationId: string, address: string): Promise<NodeRecord | undefined>;
@@ -285,8 +286,13 @@ export interface NodeStore {
    * holds that endpoint or is removed. True when it changed.
    */
   setSeenEndpoint(organizationId: string, id: string, endpoint: string, at: Date): Promise<boolean>;
-  /** Run under `runTenant(organizationId)`: at most 100 nodes, newest first, exclusive cursor. */
+  /**
+   * Run under `runTenant(organizationId)`: at most 100 nodes, newest first, exclusive cursor. The
+   * removed ones are among them, for the work that outlives a removal.
+   */
   list(organizationId: string, beforeId?: string): Promise<NodeRecord[]>;
+  /** The same page without the removed nodes: the servers an organization has. */
+  listPresent(organizationId: string, beforeId?: string): Promise<NodeRecord[]>;
   /**
    * Run under `runTenant(organizationId)`: locks the node's row until the transaction ends, so that
    * action admissions on one node happen one at a time. False when the node does not exist.

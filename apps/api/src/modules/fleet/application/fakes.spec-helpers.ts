@@ -111,7 +111,9 @@ export class MemoryNodeStore implements NodeStore {
   }
   findByName(organizationId: string, name: string): Promise<NodeRecord | undefined> {
     return Promise.resolve(
-      this.nodes.find((n) => n.organizationId === organizationId && n.name === name),
+      this.nodes.find(
+        (n) => n.organizationId === organizationId && n.name === name && n.status !== 'removed',
+      ),
     );
   }
   findByAddress(organizationId: string, address: string): Promise<NodeRecord | undefined> {
@@ -257,14 +259,25 @@ export class MemoryNodeStore implements NodeStore {
     );
   }
   list(organizationId: string, beforeId?: string): Promise<NodeRecord[]> {
+    return Promise.resolve(this.page(organizationId, beforeId));
+  }
+  listPresent(organizationId: string, beforeId?: string): Promise<NodeRecord[]> {
     return Promise.resolve(
-      this.nodes
-        .filter(
-          (node) => node.organizationId === organizationId && (!beforeId || node.id < beforeId),
-        )
-        .sort((a, b) => b.id.localeCompare(a.id))
-        .slice(0, 100),
+      this.page(organizationId, beforeId, (node) => node.status !== 'removed'),
     );
+  }
+  private page(
+    organizationId: string,
+    beforeId?: string,
+    keep: (node: NodeRecord) => boolean = () => true,
+  ): NodeRecord[] {
+    return this.nodes
+      .filter(
+        (node) =>
+          node.organizationId === organizationId && (!beforeId || node.id < beforeId) && keep(node),
+      )
+      .sort((a, b) => b.id.localeCompare(a.id))
+      .slice(0, 100);
   }
   heartbeat(
     organizationId: string,
