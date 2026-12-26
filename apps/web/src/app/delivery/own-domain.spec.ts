@@ -1,13 +1,7 @@
 import { type FleetNode } from '../fleet/fleet-api';
 
-import { type DomainStatus } from './delivery-api';
-import {
-  addressesToPointAt,
-  hasTestAddress,
-  readHostname,
-  recordsFor,
-  toPoint,
-} from './own-domain';
+import { type DomainStatus, type Replica } from './delivery-api';
+import { hasTestAddress, readHostname, recordsFor, toPoint, whereToPoint } from './own-domain';
 
 const node = (id: string, change: Partial<FleetNode> = {}): FleetNode =>
   ({
@@ -45,20 +39,42 @@ describe('a domain of its own for an application', () => {
       expect(readHostname(text)).toBeNull();
   });
 
+  const on = (nodeId: string, state: string | null = 'running') => ({ nodeId, state }) as Replica;
+  const missing = (reason: string) => ({ addresses: [], missing: reason });
+
   it('points at the servers that run the application', () => {
     const nodes = [node('1'), node('2'), node('3')];
-    expect(addressesToPointAt(nodes, [{ nodeId: '2' }, { nodeId: '2' }])).toEqual(['203.0.113.2']);
-    expect(addressesToPointAt(nodes, [{ nodeId: '1' }, { nodeId: '3' }])).toEqual([
+    expect(whereToPoint(nodes, [on('2'), on('2')]).addresses).toEqual(['203.0.113.2']);
+    expect(whereToPoint(nodes, [on('1'), on('3')]).addresses).toEqual([
       '203.0.113.1',
       '203.0.113.3',
     ]);
   });
 
+  it('leaves out a server where its replica does not run, or that answers nobody', () => {
+    const nodes = [node('1'), node('2', { status: 'down' })];
+    for (const state of ['exited', 'missing', 'dead', 'created', null])
+      expect(whereToPoint([node('1'), node('2')], [on('1'), on('2', state)]).addresses).toEqual([
+        '203.0.113.1',
+      ]);
+    expect(whereToPoint(nodes, [on('1'), on('2')]).addresses).toEqual(['203.0.113.1']);
+    // Placed and not running: the only server that could run it is no answer either.
+    expect(whereToPoint([node('1')], [on('1', 'exited')])).toEqual(missing('running'));
+  });
+
   it('points before the first deployment at the only server that can run it, and never guesses', () => {
     const controlPlane = node('9', { facts: { role: 'control-plane-only' } });
-    expect(addressesToPointAt([node('1'), controlPlane], [])).toEqual(['203.0.113.1']);
-    expect(addressesToPointAt([node('1'), node('2')], [])).toEqual([]);
-    expect(addressesToPointAt([node('1', { status: 'down' })], [])).toEqual([]);
+    expect(whereToPoint([node('1'), controlPlane], []).addresses).toEqual(['203.0.113.1']);
+    expect(whereToPoint([node('1'), node('2')], [])).toEqual(missing('deploy'));
+    expect(whereToPoint([node('1', { status: 'down' })], [])).toEqual(missing('deploy'));
+  });
+
+  it('says nothing of what was not read, nor of a server without an address', () => {
+    expect(whereToPoint(null, [on('1')])).toEqual(missing('unread'));
+    expect(whereToPoint([node('1')], null)).toEqual(missing('unread'));
+    expect(whereToPoint([node('1', { publicAddresses: [] })], [on('1')])).toEqual(
+      missing('address'),
+    );
   });
 
   it('takes one record for each address, by its kind', () => {

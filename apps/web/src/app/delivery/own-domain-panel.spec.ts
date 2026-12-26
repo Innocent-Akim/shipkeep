@@ -60,6 +60,7 @@ const test: DomainStatus = {
       [replicas]="replicas()"
       [nodes]="nodes()"
       [role]="role()"
+      [unchecked]="unchecked()"
       (recheck)="checks = checks + 1"
     />
   </sk-config-forms>`,
@@ -73,11 +74,14 @@ class Host {
   readonly copy = { title: 'Domains', desc: '', blocks: [] };
   readonly application = signal(image);
   readonly domains = signal<readonly DomainStatus[]>([test]);
-  readonly replicas = signal<readonly Replica[]>([{ nodeId: 'n1' } as Replica]);
+  readonly replicas = signal<readonly Replica[] | null>([
+    { nodeId: 'n1', state: 'running' } as Replica,
+  ]);
   readonly nodes = signal<readonly FleetNode[] | null>([
     { id: 'n1', status: 'ready', facts: {}, publicAddresses: ['203.0.113.4'] },
   ] as unknown as FleetNode[]);
   readonly role = signal<OrganizationRole | null>('owner');
+  readonly unchecked = signal(false);
   checks = 0;
 }
 
@@ -200,6 +204,21 @@ describe('a domain of its own, from the page of an application', () => {
     expect(page.text()).toContain('shop.example.com');
   });
 
+  it('still adds the domain when the first read of the repository failed', async () => {
+    const page = await setup((host) => {
+      host.application.set(git);
+    });
+    page.api.repositoryConfig.mockRejectedValueOnce(new Error('GitHub is away'));
+    await page.type('shop.example.com');
+    await page.press('Add this domain');
+    expect(page.text()).toContain('The file could not be read from the repository.');
+    expect(page.api.previewRepositoryConfig).not.toHaveBeenCalled();
+    await page.press('Try again');
+    expect(page.api.previewRepositoryConfig.mock.calls[0]?.[2]).toMatchObject({
+      domains: ['shop.example.com'],
+    });
+  });
+
   it('refuses what is no domain, or one it has, before anything is opened', async () => {
     const page = await setup((host) => {
       host.application.set({ ...image, config: { ...config, domains: ['www.example.com'] } });
@@ -221,6 +240,11 @@ describe('a domain of its own, from the page of an application', () => {
     expect(page.text()).toContain('shop.example.com');
     await page.press('Check the record');
     expect(page.host.checks).toBe(1);
+    expect(page.text()).not.toContain('did not go through');
+    page.host.unchecked.set(true);
+    await page.settle();
+    expect(page.text()).toContain('The check did not go through');
+    page.host.unchecked.set(false);
     page.host.domains.set([{ ...waiting, status: 'public', match: 'serving' }]);
     await page.settle();
     expect(page.text()).not.toContain('The record to create');
@@ -228,11 +252,20 @@ describe('a domain of its own, from the page of an application', () => {
 
   it('says what is missing when no address is known to point at', async () => {
     const page = await setup((host) => {
-      host.nodes.set([]);
+      host.nodes.set([
+        { id: 'n1', status: 'ready', facts: {}, publicAddresses: [] },
+      ] as unknown as FleetNode[]);
     });
     await page.type('shop.example.com');
     expect(page.text()).toContain('has no public address yet');
+    page.host.replicas.set(null);
+    await page.settle();
+    expect(page.text()).toContain('once the servers that run it are read');
+    page.host.replicas.set([{ nodeId: 'n1', state: 'exited' } as Replica]);
+    await page.settle();
+    expect(page.text()).toContain('No server runs it right now');
     page.host.replicas.set([]);
+    page.host.nodes.set([]);
     await page.settle();
     expect(page.text()).toContain('Deploy it first');
   });

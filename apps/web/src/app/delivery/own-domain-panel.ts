@@ -26,13 +26,7 @@ import {
   type EnvironmentRef,
   type Replica,
 } from './delivery-api';
-import {
-  addressesToPointAt,
-  hasTestAddress,
-  readHostname,
-  recordsFor,
-  toPoint,
-} from './own-domain';
+import { hasTestAddress, readHostname, recordsFor, toPoint, whereToPoint } from './own-domain';
 
 /**
  * A domain of the user's own for the application: its name, the records to create for it, and the
@@ -89,7 +83,7 @@ import {
         }
 
         @if (shown().length) {
-          @if (addresses().length) {
+          @if (!point().missing) {
             @for (hostname of shown(); track hostname) {
               <sk-dns-records [records]="records(hostname)" />
             }
@@ -99,16 +93,22 @@ import {
                   | t
               }}
             </p>
+          } @else if (point().missing === 'unread') {
+            <p class="note m-0" role="status">
+              {{ 'The record shows here once the servers that run it are read.' | t }}
+            </p>
           } @else {
             <div class="note note-warn flex-wrap items-center" role="status">
               <sk-icon name="alert-triangle" class="text-amber" />
               <span class="min-w-[200px] flex-1">{{
-                (replicas().length
+                (point().missing === 'address'
                   ? 'The server that runs it has no public address yet, and the record needs one.'
-                  : 'Deploy it first: the record is the address of the server that runs it.'
+                  : point().missing === 'running'
+                    ? 'No server runs it right now: the record shows once one does.'
+                    : 'Deploy it first: the record is the address of the server that runs it.'
                 ) | t
               }}</span>
-              @if (replicas().length) {
+              @if (point().missing === 'address') {
                 <a
                   class="btn btn-xs"
                   [routerLink]="['/orgs', environment().organizationId, 'servers']"
@@ -124,6 +124,11 @@ import {
               'Its test address stops with the deployment that adds your domain: create the record first.'
                 | t
             }}
+          </p>
+        }
+        @if (unchecked()) {
+          <p class="alert m-0" role="alert">
+            {{ 'The check did not go through: what is shown is the last answer. Try again.' | t }}
           </p>
         }
         @if (waiting().length) {
@@ -158,10 +163,13 @@ export class OwnDomainPanel {
   readonly environment = input.required<EnvironmentRef>();
   readonly application = input.required<Application>();
   readonly domains = input.required<readonly DomainStatus[]>();
-  readonly replicas = input.required<readonly Replica[]>();
+  /** Null until they were read for this application. */
+  readonly replicas = input.required<readonly Replica[] | null>();
   readonly nodes = input.required<readonly FleetNode[] | null>();
   readonly role = input.required<OrganizationRole | null>();
   readonly checking = input(false);
+  /** The last check asked for failed. */
+  readonly unchecked = input(false);
   readonly recheck = output();
 
   protected readonly manages = computed(() => ['owner', 'admin'].includes(this.role() ?? ''));
@@ -184,9 +192,7 @@ export class OwnDomainPanel {
       !this.application().repository?.pendingFile &&
       sectionFields('domains', this.config()).length > 0,
   );
-  protected readonly addresses = computed(() =>
-    addressesToPointAt(this.nodes() ?? [], this.replicas()),
-  );
+  protected readonly point = computed(() => whereToPoint(this.nodes(), this.replicas()));
   protected readonly testAddress = computed(() => hasTestAddress(this.domains()));
   protected readonly waiting = computed(() => toPoint(this.domains()));
   /** The domain being typed or added first, then those that do not lead to their server yet. */
@@ -202,7 +208,7 @@ export class OwnDomainPanel {
   });
 
   protected records(hostname: string): readonly DnsRecord[] {
-    return recordsFor(hostname, this.addresses());
+    return recordsFor(hostname, this.point().addresses);
   }
 
   protected type(value: string): void {

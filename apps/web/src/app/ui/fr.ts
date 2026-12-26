@@ -3337,6 +3337,12 @@ export const FR: Readonly<Record<string, string>> = {
     'Certains fournisseurs ne veulent comme nom que la partie avant votre domaine, ou @ pour le domaine lui-même. Supprimez tout autre enregistrement A ou AAAA du même nom.',
   'The server that runs it has no public address yet, and the record needs one.':
     'Le serveur qui l’exécute n’a pas encore d’adresse publique, et l’enregistrement en a besoin.',
+  'No server runs it right now: the record shows once one does.':
+    'Aucun serveur ne l’exécute en ce moment : l’enregistrement s’affiche dès que l’un d’eux l’exécute.',
+  'The record shows here once the servers that run it are read.':
+    'L’enregistrement s’affiche ici une fois lus les serveurs qui l’exécutent.',
+  'The check did not go through: what is shown is the last answer. Try again.':
+    'La vérification n’a pas abouti : ce qui est affiché est la dernière réponse. Réessayez.',
   'Deploy it first: the record is the address of the server that runs it.':
     'Déployez-la d’abord : l’enregistrement est l’adresse du serveur qui l’exécute.',
   'Its test address stops with the deployment that adds your domain: create the record first.':

@@ -348,10 +348,11 @@ const IDLE_POLL_MS = 60_000;
                 [environment]="environment()"
                 [application]="current"
                 [domains]="domains.items()"
-                [replicas]="replicas.items()"
+                [replicas]="replicas.known() ? replicas.items() : null"
                 [nodes]="shell.nodes()"
                 [role]="shell.roleIn(organizationId())"
                 [checking]="checkingDomains()"
+                [unchecked]="domainsUnchecked()"
                 (recheck)="checkDomains()"
               />
             } @else if (section() === 'rollback') {
@@ -903,6 +904,8 @@ export class ApplicationPage {
     this.api.domains(this.environment(), this.applicationId()),
   );
   protected readonly checkingDomains = signal(false);
+  /** The last check asked for did not go through: the list still says what the one before saw. */
+  protected readonly domainsUnchecked = signal(false);
   protected readonly active = computed(() =>
     this.deployments.items().find((deployment) => !FINISHED.has(deployment.state)),
   );
@@ -1025,13 +1028,18 @@ export class ApplicationPage {
   /** A configuration saved here may have other domains, which are looked up again. */
   protected configured(application: Application): void {
     this.application.set(application);
+    this.domainsUnchecked.set(false);
     void this.domains.refresh(true);
   }
 
   protected async checkDomains(): Promise<void> {
+    const key = this.loadedKey;
     this.checkingDomains.set(true);
-    await this.domains.refresh(true);
+    this.domainsUnchecked.set(false);
+    const checked = await this.domains.refresh(true);
     this.checkingDomains.set(false);
+    // The answer for an application left meanwhile says nothing of this one.
+    if (key === this.loadedKey) this.domainsUnchecked.set(!checked);
   }
 
   private async load(environment: EnvironmentRef, applicationId: string): Promise<void> {
@@ -1046,6 +1054,11 @@ export class ApplicationPage {
       this.secrets.set([]);
       this.releases.set([]);
       this.environmentInfo.set(null);
+      this.deployments.reset();
+      this.replicas.reset();
+      this.volumes.reset();
+      this.domains.reset();
+      this.domainsUnchecked.set(false);
     }
     try {
       const application = await this.api.application(environment, applicationId);
