@@ -80,7 +80,9 @@ Until the pull request is merged, the application's page says so, because a push
 An application deployed this way asks for an address (`auto_domain` in its `shipkeep.yml`), unless you turn **Public address** off.
 
 - **HTTPS, under your own domain.** On the server's page, **Domain for applications**, then **Set**. Type a domain such as `apps.example.com`, create the one wildcard record it shows at your DNS provider, and select **Check and save**. Each application of that server then answers at its own name under it, and Caddy obtains the certificate.
-- **Plain HTTP, to try it.** Without that domain, it answers on a test address made from the server's public address, through the public service [sslip.io](https://sslip.io). Nothing is encrypted there: use it for tests only.
+- **HTTPS on a test address, to try it.** Without that domain, it answers on a test address made from the server's public address, through the public service [sslip.io](https://sslip.io), and Caddy obtains its certificate too, usually within a minute. All the users of sslip.io share one limit of certificates: when it runs out, the address does not answer until Caddy obtains one. Use it for tests only, and a domain of yours for anything lasting.
+
+An application deployed on a test address before it had HTTPS keeps plain HTTP until you deploy it again.
 
 Both need the server's **Public address**, which its page suggests and an administrator confirms, and ports 80 and 443 open in [its two firewalls](/start/install/#open-ports-80-and-443). When a firewall drops visitors, the application's page says so. To use a name of your own for one application, see [Give it a domain](/start/first-deployment/#4-give-it-a-domain).
 

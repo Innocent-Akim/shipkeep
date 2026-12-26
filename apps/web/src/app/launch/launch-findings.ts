@@ -173,9 +173,11 @@ import { LaunchStore } from './launch-store';
               <p
                 class="min-w-0 text-[12.5px] leading-normal"
                 [class]="
-                  outlook.kind === 'https' || outlook.kind === 'unknown'
-                    ? 'text-mute2'
-                    : 'text-amber'
+                  outlook.kind === 'none' ||
+                  outlook.kind === 'partial' ||
+                  outlook.kind === 'no-server'
+                    ? 'text-amber'
+                    : 'text-mute2'
                 "
               >
                 {{ outlook.text.t | t: outlook.text.values }}

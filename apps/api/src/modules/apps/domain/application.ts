@@ -389,7 +389,7 @@ export function addressesToAsk(
   return [...new Set(canonical)].filter((address) => declared.includes(address));
 }
 
-/** A test address is served in plain HTTP: port 443 does not matter to it. */
+/** An older test address is served in plain HTTP: port 443 does not matter to it. */
 export function domainReach(
   { hostname, https }: { readonly hostname: string; readonly https: boolean },
   asked: readonly AddressReach[],

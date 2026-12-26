@@ -261,7 +261,7 @@ export const CONFIG_FORMS: Readonly<Record<string, readonly ConfigField[]>> = {
   ],
   domains: [
     toggleField('/auto_domain', 'Automatic address', {
-      hint: 'Under the domain of the server that runs it, or a test address in plain HTTP when it has none',
+      hint: 'Under the domain of the server that runs it, or a test address when it has none',
     }),
     listField('/domains', 'Domains', {
       add: 'Add a domain',

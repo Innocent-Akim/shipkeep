@@ -3976,7 +3976,7 @@ export type components = {
             /** @description The certificate the servers running the application serve for the name: of the readings nodes reported in the last hour, the one that expires first. Null while none was read, for instance before the first certificate is issued. */
             readonly certificate: components["schemas"]["DomainCertificateDto"] | null;
             readonly hostname: string;
-            /** @description False for a test address, which is served in plain HTTP. */
+            /** @description False for a test address that a release older than HTTPS on them deployed: plain HTTP until the next deployment. */
             readonly https: boolean;
             /**
              * @description Whether the answers reach a server running the application, compared with the public addresses administrators declared for its nodes. serving: every answer is such a server. partial: only some answers are. elsewhere: none is, or there is no record. not_running: no reachable server runs the application. unknown: the lookup failed, or a server running it has no declared address.

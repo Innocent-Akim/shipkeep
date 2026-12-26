@@ -10,18 +10,17 @@ describe('automaticAddress', () => {
   const name = (label: string, server = V4) =>
     automaticAddress(label, [], server, PANEL)?.hostname.replace(/\.sslip\.io$/, '');
 
-  it("is under the server's domain, in HTTPS, whatever else the application has", () => {
-    const expected = { hostname: 'web.apps.example.com', tls: 'auto' };
+  it("is under the server's domain, whatever else the application has", () => {
+    const expected = { hostname: 'web.apps.example.com' };
     expect(automaticAddress('web', [], APPS, PANEL)).toEqual(expected);
     expect(automaticAddress('web', ['www.example.com'], APPS, PANEL)).toEqual(expected);
     // No public address is needed: a proxy can stand in front of the server.
     expect(automaticAddress('web', [], { ...APPS, publicAddresses: [] }, PANEL)).toEqual(expected);
   });
 
-  it('is a test address in plain HTTP on a server without one', () => {
+  it('is a test address on a server without one', () => {
     expect(automaticAddress('web', [], V4, PANEL)).toEqual({
       hostname: 'web.203-0-113-7.sslip.io',
-      tls: 'off',
     });
   });
 
@@ -80,8 +79,8 @@ describe('automaticAddress', () => {
 });
 
 describe('serverRoute', () => {
-  const plain = { hostname: 'web.203-0-113-7.sslip.io', tls: 'off' } as const;
-  const own = { hostname: 'web.apps.example.com', tls: 'auto' } as const;
+  const test = { hostname: 'web.203-0-113-7.sslip.io' };
+  const own = { hostname: 'web.apps.example.com' };
 
   it('has the domains, then the automatic address', () => {
     expect(serverRoute(['www.example.com'], own)).toEqual({
@@ -100,12 +99,8 @@ describe('serverRoute', () => {
     expect(serverRoute(['web.apps.example.com'], own).hosts).toEqual(['web.apps.example.com']);
   });
 
-  it('serves a test address in plain HTTP, and never a domain with it', () => {
-    expect(serverRoute([], plain)).toEqual({ hosts: [plain.hostname], tls: 'off' });
-    expect(serverRoute(['www.example.com'], plain)).toEqual({
-      hosts: ['www.example.com'],
-      tls: 'auto',
-    });
+  it('serves a test address in HTTPS too', () => {
+    expect(serverRoute([], test)).toEqual({ hosts: [test.hostname], tls: 'auto' });
   });
 });
 

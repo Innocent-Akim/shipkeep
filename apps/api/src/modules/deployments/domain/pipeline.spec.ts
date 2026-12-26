@@ -707,7 +707,7 @@ describe('deployment pipeline', () => {
     });
   });
 
-  // ADR 0039: an automatic address depends on the server, and a test one is not encrypted.
+  // ADR 0039: an automatic address depends on the server, and an older test one is not encrypted.
   describe('with a route of its own on each server', () => {
     const routeOn = (nodeId: string, release: 1 | 2): Route =>
       nodeId === NODES[0]

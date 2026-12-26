@@ -251,7 +251,7 @@ Explicit node names.
 
 **Type:** boolean.
 
-Gives the application an address on each server that runs it, without a DNS record of its own (ADR 0039), false by default. HTTPS under the server's domain for applications. On a server without one, and without domains here, a test address in plain HTTP. The application's page shows it.
+Gives the application an address on each server that runs it, without a DNS record of its own (ADR 0039), false by default. It answers in HTTPS: under the server's domain for applications or, on a server without one and without domains here, on a test address under sslip.io. The application's page shows it.
 
 > New in `v0.1.0-beta.8`: earlier versions refuse the field.
 

@@ -3070,13 +3070,15 @@ export const FR: Readonly<Record<string, string>> = {
     'Sa page affiche son adresse une fois l’application déployée.',
   'No server is ready to run it: add one first, or its deployment fails.':
     'Aucun serveur n’est prêt à l’exécuter : ajoutez-en un d’abord, sinon son déploiement échoue.',
-  'Its address depends on the server that runs it: HTTPS where the server has a domain for applications, a test address in plain HTTP elsewhere.':
-    'Son adresse dépend du serveur qui l’exécute : en HTTPS là où le serveur a un domaine pour les applications, une adresse de test en HTTP simple ailleurs.',
+  'It answers in HTTPS, at an address that depends on the server that runs it: under its domain for applications, or a test address when it has none.':
+    'Elle répond en HTTPS, à une adresse qui dépend du serveur qui l’exécute : sous son domaine des applications, ou une adresse de test quand il n’en a pas.',
+  'It answers in HTTPS only on a server that has a domain for applications or a public address: at least one has neither yet, and gives it no address.':
+    'Elle répond en HTTPS seulement sur un serveur qui a un domaine des applications ou une adresse publique : au moins un n’a encore ni l’un ni l’autre, et ne lui donne aucune adresse.',
   'It answers in HTTPS, under {domain}.': 'Elle répond en HTTPS, sous {domain}.',
   'It answers in HTTPS, under the domain of the server that runs it.':
     'Elle répond en HTTPS, sous le domaine du serveur qui l’exécute.',
-  'It answers on a test address in plain HTTP: nothing is encrypted. Give the server a domain for applications to have HTTPS.':
-    'Elle répond sur une adresse de test en HTTP simple : rien n’est chiffré. Donnez au serveur un domaine pour les applications pour avoir le HTTPS.',
+  'It answers in HTTPS, on a test address under sslip.io. For anything lasting, give the server a domain for applications.':
+    'Elle répond en HTTPS, sur une adresse de test sous sslip.io. Pour un usage durable, donnez au serveur un domaine pour les applications.',
   'It gets no address: its server has no public address yet.':
     'Elle n’aura pas d’adresse : son serveur n’a pas encore d’adresse publique.',
   'Choose its Dockerfile.': 'Choisissez son Dockerfile.',
@@ -3339,16 +3341,15 @@ export const FR: Readonly<Record<string, string>> = {
   'Check the record': 'Vérifier l’enregistrement',
   'Confirm the removal': 'Confirmer le retrait',
   'Remove the domain': 'Retirer le domaine',
-  'Without it, an application that asks for an address gets a test one in plain HTTP at its next deployment.':
-    'Sans lui, une application qui demande une adresse en reçoit une de test, en HTTP simple, à son prochain déploiement.',
+  'Without it, an application that asks for an address gets a test one at its next deployment.':
+    'Sans lui, une application qui demande une adresse en reçoit une de test à son prochain déploiement.',
   'Use this address': 'Utiliser cette adresse',
   'where its agent connects from': 'd’où son agent se connecte',
   'where the name of the control plane leads': 'où mène le nom du plan de contrôle',
   'Domain for applications': 'Domaine des applications',
   'Edit the domain for the applications of {name}':
     'Modifier le domaine des applications de {name}',
-  'None: they get a test address in plain HTTP':
-    'Aucun : elles reçoivent une adresse de test en HTTP simple',
+  'None: they get a test address': 'Aucun : elles reçoivent une adresse de test',
   'Shipkeep reads it, proposes its shipkeep.yml and deploys it. Public or private, through the organization’s GitHub App.':
     'Shipkeep le lit, propose son shipkeep.yml et le déploie. Public ou privé, par l’App GitHub de l’organisation.',
   'Choose where applications come from': 'Choisir d’où viennent les applications',
@@ -3360,8 +3361,8 @@ export const FR: Readonly<Record<string, string>> = {
   'From a repository, an image or a shipkeep.yml.':
     'Depuis un dépôt, une image ou un shipkeep.yml.',
   'Automatic address': 'Adresse automatique',
-  'Under the domain of the server that runs it, or a test address in plain HTTP when it has none':
-    'Sous le domaine du serveur qui l’exécute, ou une adresse de test en HTTP simple quand il n’en a pas',
+  'Under the domain of the server that runs it, or a test address when it has none':
+    'Sous le domaine du serveur qui l’exécute, ou une adresse de test quand il n’en a pas',
   'Where the image comes from: a registry, or a build of its repository.':
     'D’où vient l’image : un registre, ou une construction de son dépôt.',
   'No address yet: it gets one with its next deployment, if its server has a public address.':

@@ -27,11 +27,12 @@ describe('where an application will answer', () => {
     expect(addressOutlook(two).text.values).toBeUndefined();
   });
 
-  it('is a test address without one, and says which server to set up', () => {
+  it('is a test address without one, in HTTPS, and says which server to set up', () => {
     expect(addressOutlook([node()])).toMatchObject({
       kind: 'test',
       server: { id: 'n1', name: 'edge-1' },
     });
+    expect(addressOutlook([node()]).text.t).toContain('in HTTPS');
     expect(addressOutlook([node(), node({ id: 'n2' })]).server).toBeUndefined();
     expect(addressOutlook([node({ publicAddresses: [] })]).kind).toBe('none');
   });
@@ -40,6 +41,14 @@ describe('where an application will answer', () => {
     expect(
       addressOutlook([node(), node({ id: 'n2', applicationDomain: 'apps.example.com' })]).kind,
     ).toBe('depends');
+  });
+
+  it('promises no address where one of the servers has none to give', () => {
+    const without = node({ id: 'n2', publicAddresses: [] });
+    expect(addressOutlook([node(), without]).kind).toBe('partial');
+    expect(addressOutlook([node({ applicationDomain: 'apps.example.com' }), without]).kind).toBe(
+      'partial',
+    );
   });
 
   it('counts only the servers that can run it', () => {

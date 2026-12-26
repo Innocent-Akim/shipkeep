@@ -141,7 +141,7 @@ describe('the automatic addresses of an application', () => {
     expect(await shop.addresses()).toEqual([]);
 
     expect(await shop.deploy()).toBe('succeeded');
-    expect(await shop.addresses()).toEqual([[TEST_ADDRESS, 'automatic', 'http']]);
+    expect(await shop.addresses()).toEqual([[TEST_ADDRESS, 'automatic', 'https']]);
     expect(await shop.events('domain.assigned')).toEqual([TEST_ADDRESS]);
     await create('rival', { domains: [TEST_ADDRESS] })
       .expect(409)
@@ -151,14 +151,14 @@ describe('the automatic addresses of an application', () => {
 
     // The server gets a domain: what runs keeps its address until the next deployment.
     await setDomain('apps.example.com');
-    expect(await shop.addresses()).toEqual([[TEST_ADDRESS, 'automatic', 'http']]);
+    expect(await shop.addresses()).toEqual([[TEST_ADDRESS, 'automatic', 'https']]);
     // Saving the configuration does not take the address either.
     await shop.configure({ auto_domain: true, env: { LOG_LEVEL: 'info' } });
     await create('rival', { domains: [TEST_ADDRESS] }).expect(409);
 
     // A deployment that fails leaves the old address where it was, still reserved.
     expect(await shop.deploy('createContainer')).toContain('failed');
-    expect(await shop.addresses()).toEqual([[TEST_ADDRESS, 'automatic', 'http']]);
+    expect(await shop.addresses()).toEqual([[TEST_ADDRESS, 'automatic', 'https']]);
     await create('rival', { domains: [TEST_ADDRESS] }).expect(409);
 
     expect(await shop.deploy()).toBe('succeeded');

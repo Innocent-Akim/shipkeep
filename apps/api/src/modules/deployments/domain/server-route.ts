@@ -15,16 +15,15 @@ export interface ServerAddresses {
   readonly publicAddresses?: readonly string[];
 }
 
-/** The one name Shipkeep gives an application on a server, and how it is served there. */
+/** The one name Shipkeep gives an application on a server. It is always served in HTTPS. */
 export interface AutomaticAddress {
   readonly hostname: string;
-  readonly tls: Route['tls'];
 }
 
 /**
- * The address that `auto_domain` gives an application on a server: under the server's domain in
- * HTTPS, or else, for an application without `domains`, a test address in plain HTTP. Null when
- * the server offers neither, or when it would be the control plane's own name.
+ * The address that `auto_domain` gives an application on a server: under the server's domain, or
+ * else, for an application without `domains`, a test address. Null when the server offers neither,
+ * or when it would be the control plane's own name.
  */
 export function automaticAddress(
   label: string,
@@ -46,12 +45,11 @@ function addressOn(
   domains: readonly string[],
   { applicationDomain, publicAddresses = [] }: ServerAddresses,
 ): AutomaticAddress | null {
-  if (applicationDomain) return { hostname: `${label}.${applicationDomain}`, tls: 'auto' };
+  if (applicationDomain) return { hostname: `${label}.${applicationDomain}` };
   if (domains.length) return null;
   const address = publicAddresses.find((each) => !each.includes(':')) ?? publicAddresses.at(0);
   if (address === undefined) return null;
-  const hostname = `${testLabel(label)}.${testAddress(address)}.${TEST_ADDRESSES}`;
-  return { hostname, tls: 'off' };
+  return { hostname: `${testLabel(label)}.${testAddress(address)}.${TEST_ADDRESSES}` };
 }
 
 /**
@@ -82,10 +80,8 @@ function testLabel(label: string): string {
 
 /** The route of an application on a server: its domains, and the address given to it there. */
 export function serverRoute(domains: readonly string[], automatic: AutomaticAddress | null): Route {
-  // One mode for all the names of a route: a test address is alone, or not used.
-  if (!automatic || (automatic.tls === 'off' && domains.length))
-    return { hosts: domains, tls: 'auto' };
-  return { hosts: [...new Set([...domains, automatic.hostname])], tls: automatic.tls };
+  const given = automatic ? [automatic.hostname] : [];
+  return { hosts: [...new Set([...domains, ...given])], tls: 'auto' };
 }
 
 /**
