@@ -20,7 +20,7 @@ import { type ReleaseVolume, volumesNotThere } from './volumes';
 export interface Route {
   /** Empty: the application has no route there. */
   readonly hosts: readonly string[];
-  /** `auto`: HTTPS, with a certificate for each name. `off`: plain HTTP, for a test address. */
+  /** `auto`: HTTPS, with a certificate for each name. `off`: plain HTTP, the test addresses of older releases. */
   readonly tls: 'auto' | 'off';
 }
 

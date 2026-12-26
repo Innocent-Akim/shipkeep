@@ -91,9 +91,9 @@ describe('ApplicationRoutes', () => {
   it('gives each server its own address, under one label, and audits each', async () => {
     const { on, events, held } = setup();
     expect(await on({ auto_domain: true }, plain, apps, plain)).toEqual([
-      ['plain', 'off', 'web.203-0-113-7.sslip.io'],
+      ['plain', 'auto', 'web.203-0-113-7.sslip.io'],
       ['apps', 'auto', 'web.apps.example.com'],
-      ['plain', 'off', 'web.203-0-113-7.sslip.io'],
+      ['plain', 'auto', 'web.203-0-113-7.sslip.io'],
     ]);
     expect(held()).toEqual(['web.203-0-113-7.sslip.io', 'web.apps.example.com']);
     expect(events.map(({ type, payload }) => [type, payload])).toEqual(
@@ -107,7 +107,7 @@ describe('ApplicationRoutes', () => {
     expect(events).toHaveLength(2);
   });
 
-  it('adds the address to the domains only where it is encrypted too', async () => {
+  it('adds the address to the domains only where the server has a domain', async () => {
     const fields = { auto_domain: true, domains: ['www.example.com'] };
     expect(await setup().on(fields, plain, apps)).toEqual([
       ['plain', 'auto', 'www.example.com'],
@@ -137,7 +137,7 @@ describe('ApplicationRoutes', () => {
     const { on } = setup({ elsewhere: ['web.apps.example.com'] });
     expect(await on({ auto_domain: true }, apps, plain)).toEqual([
       ['apps', 'auto'],
-      ['plain', 'off', 'web.203-0-113-7.sslip.io'],
+      ['plain', 'auto', 'web.203-0-113-7.sslip.io'],
     ]);
   });
 
