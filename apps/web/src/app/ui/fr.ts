@@ -3070,13 +3070,13 @@ export const FR: Readonly<Record<string, string>> = {
     'Sa page affiche son adresse une fois l’application déployée.',
   'No server is ready to run it: add one first, or its deployment fails.':
     'Aucun serveur n’est prêt à l’exécuter : ajoutez-en un d’abord, sinon son déploiement échoue.',
-  'Its address depends on the server that runs it: HTTPS where the server has a domain for applications, a test address in plain HTTP elsewhere.':
-    'Son adresse dépend du serveur qui l’exécute : en HTTPS là où le serveur a un domaine pour les applications, une adresse de test en HTTP simple ailleurs.',
+  'It answers in HTTPS, at an address that depends on the server that runs it: under its domain for applications, or a test address when it has none.':
+    'Elle répond en HTTPS, à une adresse qui dépend du serveur qui l’exécute : sous son domaine des applications, ou une adresse de test quand il n’en a pas.',
   'It answers in HTTPS, under {domain}.': 'Elle répond en HTTPS, sous {domain}.',
   'It answers in HTTPS, under the domain of the server that runs it.':
     'Elle répond en HTTPS, sous le domaine du serveur qui l’exécute.',
-  'It answers on a test address in plain HTTP: nothing is encrypted. Give the server a domain for applications to have HTTPS.':
-    'Elle répond sur une adresse de test en HTTP simple : rien n’est chiffré. Donnez au serveur un domaine pour les applications pour avoir le HTTPS.',
+  'It answers in HTTPS, on a test address under sslip.io. For anything lasting, give the server a domain for applications.':
+    'Elle répond en HTTPS, sur une adresse de test sous sslip.io. Pour un usage durable, donnez au serveur un domaine pour les applications.',
   'It gets no address: its server has no public address yet.':
     'Elle n’aura pas d’adresse : son serveur n’a pas encore d’adresse publique.',
   'Choose its Dockerfile.': 'Choisissez son Dockerfile.',

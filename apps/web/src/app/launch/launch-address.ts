@@ -26,7 +26,7 @@ export function addressOutlook(nodes: readonly FleetNode[] | null): AddressOutlo
     return {
       kind: 'depends',
       text: {
-        t: 'Its address depends on the server that runs it: HTTPS where the server has a domain for applications, a test address in plain HTTP elsewhere.',
+        t: 'It answers in HTTPS, at an address that depends on the server that runs it: under its domain for applications, or a test address when it has none.',
       },
     };
   switch (kindOf(first)) {
@@ -46,7 +46,7 @@ export function addressOutlook(nodes: readonly FleetNode[] | null): AddressOutlo
         kind: 'test',
         ...only,
         text: {
-          t: 'It answers on a test address in plain HTTP: nothing is encrypted. Give the server a domain for applications to have HTTPS.',
+          t: 'It answers in HTTPS, on a test address under sslip.io. For anything lasting, give the server a domain for applications.',
         },
       };
     default:

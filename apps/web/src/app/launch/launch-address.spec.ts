@@ -27,11 +27,12 @@ describe('where an application will answer', () => {
     expect(addressOutlook(two).text.values).toBeUndefined();
   });
 
-  it('is a test address without one, and says which server to set up', () => {
+  it('is a test address without one, in HTTPS, and says which server to set up', () => {
     expect(addressOutlook([node()])).toMatchObject({
       kind: 'test',
       server: { id: 'n1', name: 'edge-1' },
     });
+    expect(addressOutlook([node()]).text.t).toContain('in HTTPS');
     expect(addressOutlook([node(), node({ id: 'n2' })]).server).toBeUndefined();
     expect(addressOutlook([node({ publicAddresses: [] })]).kind).toBe('none');
   });
