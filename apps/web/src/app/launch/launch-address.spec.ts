@@ -43,6 +43,14 @@ describe('where an application will answer', () => {
     ).toBe('depends');
   });
 
+  it('promises no address where one of the servers has none to give', () => {
+    const without = node({ id: 'n2', publicAddresses: [] });
+    expect(addressOutlook([node(), without]).kind).toBe('partial');
+    expect(addressOutlook([node({ applicationDomain: 'apps.example.com' }), without]).kind).toBe(
+      'partial',
+    );
+  });
+
   it('counts only the servers that can run it', () => {
     expect(addressOutlook([]).kind).toBe('no-server');
     expect(addressOutlook([node({ status: 'down' })]).kind).toBe('no-server');

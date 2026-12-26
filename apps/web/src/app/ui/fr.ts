@@ -3072,6 +3072,8 @@ export const FR: Readonly<Record<string, string>> = {
     'Aucun serveur n’est prêt à l’exécuter : ajoutez-en un d’abord, sinon son déploiement échoue.',
   'It answers in HTTPS, at an address that depends on the server that runs it: under its domain for applications, or a test address when it has none.':
     'Elle répond en HTTPS, à une adresse qui dépend du serveur qui l’exécute : sous son domaine des applications, ou une adresse de test quand il n’en a pas.',
+  'It answers in HTTPS only on a server that has a domain for applications or a public address: at least one has neither yet, and gives it no address.':
+    'Elle répond en HTTPS seulement sur un serveur qui a un domaine des applications ou une adresse publique : au moins un n’a encore ni l’un ni l’autre, et ne lui donne aucune adresse.',
   'It answers in HTTPS, under {domain}.': 'Elle répond en HTTPS, sous {domain}.',
   'It answers in HTTPS, under the domain of the server that runs it.':
     'Elle répond en HTTPS, sous le domaine du serveur qui l’exécute.',

@@ -3,7 +3,7 @@ import { type Text } from '../fleet/server-view';
 
 /** Where an application with `auto_domain` will answer, from what its servers have (ADR 0039). */
 export interface AddressOutlook {
-  readonly kind: 'https' | 'test' | 'none' | 'depends' | 'no-server' | 'unknown';
+  readonly kind: 'https' | 'test' | 'none' | 'depends' | 'partial' | 'no-server' | 'unknown';
   readonly text: Text;
   /** The server to set up for a better answer, when there is only one to choose. */
   readonly server?: { readonly id: string; readonly name: string };
@@ -22,6 +22,13 @@ export function addressOutlook(nodes: readonly FleetNode[] | null): AddressOutlo
     };
   const kinds = new Set(servers.map(kindOf));
   const only = servers.length === 1 ? { server: { id: first.id, name: first.name } } : {};
+  if (kinds.size > 1 && kinds.has('none'))
+    return {
+      kind: 'partial',
+      text: {
+        t: 'It answers in HTTPS only on a server that has a domain for applications or a public address: at least one has neither yet, and gives it no address.',
+      },
+    };
   if (kinds.size > 1)
     return {
       kind: 'depends',

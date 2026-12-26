@@ -173,7 +173,9 @@ import { LaunchStore } from './launch-store';
               <p
                 class="min-w-0 text-[12.5px] leading-normal"
                 [class]="
-                  outlook.kind === 'none' || outlook.kind === 'no-server'
+                  outlook.kind === 'none' ||
+                  outlook.kind === 'partial' ||
+                  outlook.kind === 'no-server'
                     ? 'text-amber'
                     : 'text-mute2'
                 "
