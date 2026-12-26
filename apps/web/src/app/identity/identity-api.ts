@@ -271,6 +271,9 @@ const DEPLOYMENT_REFUSALS: Readonly<Record<string, string>> = {
     "The registry no longer holds this release's image. The next deployment builds a new one.",
 };
 
+/** A configuration with other domains, saved by somebody who only deploys. */
+const DOMAINS_PROTECTED = 'domains_protected';
+
 /** A new token was refused a permission: the API gives no more than its maker's role does there. */
 const TOKEN_REFUSED = 'api_token_permission_denied';
 
@@ -287,6 +290,8 @@ function refusalText(status: number, problem?: RequestProblem): string {
     return QUOTA_REFUSALS[problem.quota];
   if (problem?.code === TOKEN_REFUSED)
     return 'Your role does not allow one of these permissions there. Clear those that change something, or ask an administrator.';
+  if (problem?.code === DOMAINS_PROTECTED)
+    return 'Only an owner or an admin of the organization can change the domains of an application.';
   if (status === 0) return 'Connection lost. You can retry this request.';
   if (status === 401) return 'Your credentials could not be verified.';
   if (status === 403) return 'This action is not permitted for your account.';
