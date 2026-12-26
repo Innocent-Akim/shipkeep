@@ -7,12 +7,24 @@ export class Collection<T> {
   private readonly values = signal<readonly T[]>([]);
   private readonly status = signal<'loading' | 'ready' | 'failed'>('loading');
   private readonly failure = signal<string | null>(null);
+  private readonly read = signal(false);
   private revision = 0;
   readonly items = this.values.asReadonly();
   readonly state = this.status.asReadonly();
   readonly problem = this.failure.asReadonly();
+  /** The items were read at least once since the start or the last `reset`: empty says none. */
+  readonly known = this.read.asReadonly();
 
   constructor(private readonly load: () => Promise<readonly T[]>) {}
+
+  /** What was read was for something else: it goes at once, and so does an answer on its way. */
+  reset(): void {
+    this.revision++;
+    this.values.set([]);
+    this.read.set(false);
+    this.status.set('loading');
+    this.failure.set(null);
+  }
 
   /**
    * True when this refresh's list was loaded and applied: not failed, not superseded. A quiet
@@ -27,6 +39,7 @@ export class Collection<T> {
       const items = await this.load();
       if (revision !== this.revision) return false;
       this.values.set(items);
+      this.read.set(true);
       this.status.set('ready');
       this.failure.set(null);
       return true;
