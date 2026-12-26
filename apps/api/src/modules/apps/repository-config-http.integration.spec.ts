@@ -363,6 +363,22 @@ describe("a Git application's shipkeep.yml over HTTP", () => {
       .expect(404);
   });
 
+  it('writes a change of the domains for the owners and admins of the organization alone', async () => {
+    const writes = written.length;
+    const config = { ...document(), domains: ['shop.example.com'] };
+    const body = { blobSha: blobOf(file), config };
+    for (const route of ['preview', 'changes'])
+      await fixture
+        .post(`${path()}/${route}`, 'projectAdmin', body)
+        .expect(403)
+        .expect((response) => {
+          expect(response.body).toMatchObject({ code: 'domains_protected' });
+        });
+    expect(written).toHaveLength(writes);
+    const preview = await fixture.post(`${path()}/preview`, 'admin', body).expect(200);
+    expect((preview.body as { changedText: string }).changedText).toContain('shop.example.com');
+  });
+
   it('refuses both for an application that runs an image', async () => {
     const created = await fixture
       .post(`${fixture.environment}/applications`, 'owner', {
