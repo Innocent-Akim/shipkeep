@@ -43,6 +43,7 @@ import {
 import { CERTIFICATE_STALE_MS, type DomainCertificate } from '../domain/certificates';
 import { domainsReleased } from '../domain/domain-events';
 
+import { assertMayChangeDomains } from './domain-authority';
 import {
   APPLICATION_STORE,
   APPLICATION_TRANSACTION,
@@ -71,7 +72,8 @@ export interface DomainStatus extends DomainDns {
 /**
  * Applications of an environment (SPEC 4, PLAN M3.4b). Defining or changing one needs `deploy.run`
  * (developers only on unprotected environments, SPEC 7), because a configuration change takes
- * effect at the next deployment; reading needs `environment.read`.
+ * effect at the next deployment; reading needs `environment.read`. Its `domains` are changed by the
+ * owners and admins of the organization alone.
  */
 @Injectable()
 export class ApplicationCommands {
@@ -131,6 +133,7 @@ export class ApplicationCommands {
     const config = applicationConfig(document, 'git');
     assertDomainsAvailable(config.config, [this.controlPlaneHost]);
     return this.scoped(context, 'deploy.run', target, async () => {
+      await this.mayChangeDomains(context, target, undefined, config.config.domains);
       const created = await this.store.create(
         target,
         config,
@@ -250,6 +253,7 @@ export class ApplicationCommands {
     const config = applicationConfig(document);
     assertDomainsAvailable(config.config, [this.controlPlaneHost]);
     return this.scoped(context, 'deploy.run', target, async () => {
+      await this.mayChangeDomains(context, target, undefined, config.config.domains);
       const created = await this.store.create(
         target,
         config,
@@ -297,6 +301,7 @@ export class ApplicationCommands {
       const configSha = sha256(config.canonical);
       // Saving the same configuration changes nothing and records nothing.
       if (configSha === current.configSha) return current;
+      await this.mayChangeDomains(context, target, current.config.domains, config.config.domains);
       const updated = await this.store.replaceConfig(current, expectedSha, config, configSha, now);
       if (!updated) throw changed();
       await this.accept(resourceActor(context), updated, now);
@@ -426,6 +431,15 @@ export class ApplicationCommands {
       });
     if (released.length)
       await this.events.publish(domainsReleased(application, released, actor, now));
+  }
+
+  private mayChangeDomains(
+    context: SecurityContext,
+    { organizationId }: ApplicationTarget,
+    before: readonly string[] | undefined,
+    after: readonly string[] | undefined,
+  ): Promise<void> {
+    return assertMayChangeDomains(this.access, context.userId, organizationId, before, after);
   }
 
   private scoped<T>(

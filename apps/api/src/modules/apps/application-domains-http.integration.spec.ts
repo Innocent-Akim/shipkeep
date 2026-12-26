@@ -121,6 +121,41 @@ describe('application domains over HTTP', () => {
       .expect(400);
   });
 
+  it('leaves the domains to the owners and admins of the organization', async () => {
+    const refused = (response: { body: unknown }) => {
+      expect(response.body).toMatchObject({ code: 'domains_protected' });
+    };
+    // An administrator of the project deploys there, and gives an application no domain.
+    await fixture
+      .post(path(), 'projectAdmin', {
+        config: config({ name: 'guarded', domains: ['guarded.example.com'] }),
+      })
+      .expect(403)
+      .expect(refused);
+    const created = (
+      await fixture
+        .post(path(), 'projectAdmin', { config: config({ name: 'guarded' }) })
+        .expect(201)
+    ).body as ApplicationBody;
+    const save = (actor: 'admin' | 'projectAdmin', from: ApplicationBody, changes: object) =>
+      fixture.post(`${path()}/${from.id}/config`, actor, {
+        expectedConfigSha: from.configSha,
+        config: config({ name: 'guarded', ...changes }),
+      });
+    const domains = ['guarded.example.com'];
+    await save('projectAdmin', created, { domains }).expect(403).expect(refused);
+    const named = (await save('admin', created, { domains }).expect(200)).body as ApplicationBody;
+    // Neither taken away nor replaced, and everything else is still theirs to change.
+    await save('projectAdmin', named, {}).expect(403).expect(refused);
+    await save('projectAdmin', named, { domains: ['other.example.com'] })
+      .expect(403)
+      .expect(refused);
+    const scaled = (
+      await save('projectAdmin', named, { domains, scale: { replicas: 2 } }).expect(200)
+    ).body as ApplicationBody;
+    expect(scaled.config).toMatchObject({ domains, scale: { replicas: 2 } });
+  });
+
   it('keeps a dropped domain reserved while a placed release still serves it (#302)', async () => {
     const nodeId = await enrollTestNode(fixture, {
       facts: { hostname: 'edge-moving.example.com' },
