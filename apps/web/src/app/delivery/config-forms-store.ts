@@ -5,6 +5,7 @@ import { configYaml } from './config-diff';
 import {
   applyEdits,
   changedFields,
+  CONFIG_FORMS,
   type ConfigField,
   editIssues,
   type Edits,
@@ -96,12 +97,33 @@ export class ConfigFormsStore {
   }
 
   start(environment: EnvironmentRef, application: Application): void {
+    void this.open(environment, application);
+  }
+
+  /** Opens the forms with one more domain in them, and reviews it: saving it is left to confirm. */
+  async addDomain(
+    environment: EnvironmentRef,
+    application: Application,
+    hostname: string,
+  ): Promise<void> {
+    if (this.busy()) return;
+    await this.work(() => this.open(environment, application));
+    const field = CONFIG_FORMS['domains'].find(({ path }) => path === '/domains');
+    // Without a file to start from, or for another application by now, the forms say so themselves.
+    if (!field || !this.base() || this.application()?.id !== application.id) return;
+    const domains = this.value(field) as readonly string[];
+    if (domains.includes(hostname)) return;
+    this.set(field, [...domains, hostname]);
+    await this.review();
+  }
+
+  private async open(environment: EnvironmentRef, application: Application): Promise<void> {
     this.application.set(application);
     this.edits.set(new Map());
     this.refused.set([]);
     this.reloaded.set(null);
     this.editing.set(true);
-    if (application.repository) void this.git.open(environment, application);
+    if (application.repository) await this.git.open(environment, application);
     else this.image.open(environment, application);
   }
 
