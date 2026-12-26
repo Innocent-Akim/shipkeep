@@ -36,6 +36,7 @@ import {
 import { configChangeResult, type ConfigChangeIntent } from '../domain/config-change';
 import {
   configFileChanged,
+  configFileDomains,
   ConfigWriteUnverifiedError,
   ConfigWrittenUnrecordedError,
   rewriteConfigFile,
@@ -43,6 +44,7 @@ import {
 
 import { ConfigChangeOperation, sameFile } from './config-change-operation';
 
+import { assertMayChangeDomains } from './domain-authority';
 import {
   APPLICATION_STORE,
   APPLICATION_TRANSACTION,
@@ -86,7 +88,7 @@ const WAIT_MS = 15_000;
  * The shipkeep.yml of a Git application, read in its repository and changed from the interface
  * (#214, ADR 0031): the file is the source of truth, so a change is a pull request or a commit,
  * never an edit of the stored configuration. Reading needs `environment.read`; a change needs
- * `deploy.run`, like an image application's. GitHub is asked outside any transaction, and a change
+ * `deploy.run`, like an image application's, and one of its `domains` an owner or an admin. GitHub is asked outside any transaction, and a change
  * is a durable external operation (ADR 0036): recorded, written, then audited once.
  */
 @Injectable()
@@ -170,6 +172,13 @@ export class RepositoryConfigs {
     const file = await this.repositories.readForChange(target.organizationId, location(repository));
     if (file.blobSha !== blobSha) throw configFileChanged();
     const changedText = writableText(file.text, document);
+    await assertMayChangeDomains(
+      this.access,
+      context.userId,
+      target.organizationId,
+      configFileDomains(file.text),
+      config.config.domains,
+    );
     return {
       writeMode,
       ...file,
@@ -269,6 +278,13 @@ export class RepositoryConfigs {
       context,
       async () => {
         await this.access.require(context.userId, 'deploy.run', scope);
+        await assertMayChangeDomains(
+          this.access,
+          context.userId,
+          organizationId,
+          configFileDomains(file.text),
+          config.config.domains,
+        );
         return this.transaction.runTenant(organizationId, async () => {
           const current = await this.store.find(target, applicationId);
           if (!current?.repository) throw new NotFoundError('application');

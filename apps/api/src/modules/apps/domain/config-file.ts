@@ -131,6 +131,25 @@ export function rewriteConfigFile(original: string, document: object): string {
   return text;
 }
 
+/**
+ * The `domains` a file has, whether the rest of it is a valid configuration or not: a change of the
+ * file is compared with them. Null when they cannot be read, which is never taken for none.
+ */
+export function configFileDomains(text: string): readonly string[] | null {
+  const file = parseDocument(text, { uniqueKeys: true, prettyErrors: false });
+  if (file.errors.length > 0 || !isMap(file.contents)) return null;
+  let domains: unknown;
+  try {
+    domains = (file.toJS() as Record<string, unknown>)['domains'];
+  } catch {
+    return null;
+  }
+  if (domains === undefined || domains === null) return [];
+  return Array.isArray(domains) && domains.every((name) => typeof name === 'string')
+    ? domains
+    : null;
+}
+
 interface Patching {
   readonly file: Document;
   /** The whole document asked for. */

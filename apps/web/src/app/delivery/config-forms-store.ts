@@ -5,6 +5,7 @@ import { configYaml } from './config-diff';
 import {
   applyEdits,
   changedFields,
+  CONFIG_FORMS,
   type ConfigField,
   editIssues,
   type Edits,
@@ -33,6 +34,8 @@ export class ConfigFormsStore {
   private readonly edits = signal<Edits>(new Map());
   private readonly refused = signal<readonly FieldIssue[]>([]);
   readonly editing = signal(false);
+  /** A domain to add once there is a file to start from: its first read may fail. */
+  private adding: string | null = null;
   /** Saving or loading again takes several requests: no change is taken until the last one. */
   private readonly working = signal(false);
   readonly busy = computed(() => this.working() || this.runner.busy());
@@ -96,17 +99,47 @@ export class ConfigFormsStore {
   }
 
   start(environment: EnvironmentRef, application: Application): void {
+    this.adding = null;
+    void this.open(environment, application);
+  }
+
+  /** Opens the forms with one more domain in them, and reviews it: saving it is left to confirm. */
+  async addDomain(
+    environment: EnvironmentRef,
+    application: Application,
+    hostname: string,
+  ): Promise<void> {
+    if (this.busy()) return;
+    this.adding = hostname;
+    await this.work(() => this.open(environment, application));
+    await this.addWanted();
+  }
+
+  /** Not without a file to start from: a read that fails is made again with `readAgain`. */
+  private async addWanted(): Promise<void> {
+    const hostname = this.adding;
+    const field = CONFIG_FORMS['domains'].find(({ path }) => path === '/domains');
+    if (!hostname || !field || !this.base()) return;
+    this.adding = null;
+    const domains = this.value(field) as readonly string[];
+    if (domains.includes(hostname)) return;
+    this.set(field, [...domains, hostname]);
+    await this.review();
+  }
+
+  private async open(environment: EnvironmentRef, application: Application): Promise<void> {
     this.application.set(application);
     this.edits.set(new Map());
     this.refused.set([]);
     this.reloaded.set(null);
     this.editing.set(true);
-    if (application.repository) void this.git.open(environment, application);
+    if (application.repository) await this.git.open(environment, application);
     else this.image.open(environment, application);
   }
 
   /** Leaves the forms: what was not saved is dropped. */
   stop(): void {
+    this.adding = null;
     this.editing.set(false);
     this.edits.set(new Map());
     this.refused.set([]);
@@ -171,7 +204,7 @@ export class ConfigFormsStore {
 
   /** After a failed read. That of a conflict's latest version goes on as `reload` does. */
   readAgain(): void {
-    void (this.conflict() ? this.reload() : this.git.load(true));
+    void (this.conflict() ? this.reload() : this.git.load(true).then(() => this.addWanted()));
   }
 
   private async work(steps: () => Promise<void>): Promise<void> {

@@ -363,6 +363,22 @@ describe("a Git application's shipkeep.yml over HTTP", () => {
       .expect(404);
   });
 
+  it('writes a change of the domains for the owners and admins of the organization alone', async () => {
+    const writes = written.length;
+    const config = { ...document(), domains: ['shop.example.com'] };
+    const body = { blobSha: blobOf(file), config };
+    for (const route of ['preview', 'changes'])
+      await fixture
+        .post(`${path()}/${route}`, 'projectAdmin', body)
+        .expect(403)
+        .expect((response) => {
+          expect(response.body).toMatchObject({ code: 'domains_protected' });
+        });
+    expect(written).toHaveLength(writes);
+    const preview = await fixture.post(`${path()}/preview`, 'admin', body).expect(200);
+    expect((preview.body as { changedText: string }).changedText).toContain('shop.example.com');
+  });
+
   it('refuses both for an application that runs an image', async () => {
     const created = await fixture
       .post(`${fixture.environment}/applications`, 'owner', {
@@ -890,5 +906,31 @@ describe("a Git application's shipkeep.yml over HTTP", () => {
         ]);
       }
     });
+  });
+
+  it('reads the domains of a file that is no valid configuration, rather than take them for none', async () => {
+    const before = file;
+    const writes = written.length;
+    const valid = document();
+    file = `${FILE.replace('port: 3000', 'port: many')}domains:\n  - shop.example.com\n`;
+    try {
+      const send = (route: string, config: object) =>
+        fixture.post(`${path()}/${route}`, 'projectAdmin', { blobSha: blobOf(file), config });
+      for (const route of ['preview', 'changes'])
+        // Repairing the port without the domains would take them away.
+        await send(route, valid)
+          .expect(403)
+          .expect((response) => {
+            expect(response.body).toMatchObject({ code: 'domains_protected' });
+          });
+      expect(written).toHaveLength(writes);
+      const repaired = { ...valid, domains: ['shop.example.com'] };
+      const preview = await send('preview', repaired).expect(200);
+      expect((preview.body as { changedText: string }).changedText).toContain('port: 3000');
+      await send('changes', repaired).expect(201);
+      expect(written.at(-1)?.text).toContain('shop.example.com');
+    } finally {
+      file = before;
+    }
   });
 });

@@ -49,6 +49,7 @@ import { volumeWarning } from './volume-view';
 import { ConfigurationEditor } from './configuration-editor';
 import { LiveEvents } from './live-events';
 import { MetricChart, sumSeries } from './metric-chart';
+import { OwnDomainPanel } from './own-domain-panel';
 import { ReleaseHistory } from './release-history';
 import {
   type Application,
@@ -129,6 +130,7 @@ const IDLE_POLL_MS = 60_000;
     Icon,
     MetricChart,
     PendingConfig,
+    OwnDomainPanel,
     ReleaseHistory,
     RouterLink,
     T,
@@ -330,7 +332,7 @@ const IDLE_POLL_MS = 60_000;
             [section]="section()"
             [copy]="sectionCopy()"
             [own]="ownSection()"
-            (saved)="application.set($event)"
+            (saved)="configured($event)"
           >
             @if (section() === 'yml') {
               <!-- A Git application's editor is drawn in the design's own card, not the older form. -->
@@ -338,9 +340,21 @@ const IDLE_POLL_MS = 60_000;
                 <sk-configuration-editor
                   [application]="current"
                   [environment]="environment()"
-                  (saved)="application.set($event)"
+                  (saved)="configured($event)"
                 />
               </div>
+            } @else if (section() === 'domains') {
+              <sk-own-domain
+                [environment]="environment()"
+                [application]="current"
+                [domains]="domains.items()"
+                [replicas]="replicas.known() ? replicas.items() : null"
+                [nodes]="shell.nodes()"
+                [role]="shell.roleIn(organizationId())"
+                [checking]="checkingDomains()"
+                [unchecked]="domainsUnchecked()"
+                (recheck)="checkDomains()"
+              />
             } @else if (section() === 'rollback') {
               <div class="legacy-form">
                 <sk-release-history
@@ -889,6 +903,9 @@ export class ApplicationPage {
   protected readonly domains = new Collection<DomainStatus>(() =>
     this.api.domains(this.environment(), this.applicationId()),
   );
+  protected readonly checkingDomains = signal(false);
+  /** The last check asked for did not go through: the list still says what the one before saw. */
+  protected readonly domainsUnchecked = signal(false);
   protected readonly active = computed(() =>
     this.deployments.items().find((deployment) => !FINISHED.has(deployment.state)),
   );
@@ -1008,6 +1025,23 @@ export class ApplicationPage {
     });
   }
 
+  /** A configuration saved here may have other domains, which are looked up again. */
+  protected configured(application: Application): void {
+    this.application.set(application);
+    this.domainsUnchecked.set(false);
+    void this.domains.refresh(true);
+  }
+
+  protected async checkDomains(): Promise<void> {
+    const key = this.loadedKey;
+    this.checkingDomains.set(true);
+    this.domainsUnchecked.set(false);
+    const checked = await this.domains.refresh(true);
+    this.checkingDomains.set(false);
+    // The answer for an application left meanwhile says nothing of this one.
+    if (key === this.loadedKey) this.domainsUnchecked.set(!checked);
+  }
+
   private async load(environment: EnvironmentRef, applicationId: string): Promise<void> {
     const revision = ++this.loadRevision;
     const current = () => revision === this.loadRevision;
@@ -1020,6 +1054,11 @@ export class ApplicationPage {
       this.secrets.set([]);
       this.releases.set([]);
       this.environmentInfo.set(null);
+      this.deployments.reset();
+      this.replicas.reset();
+      this.volumes.reset();
+      this.domains.reset();
+      this.domainsUnchecked.set(false);
     }
     try {
       const application = await this.api.application(environment, applicationId);

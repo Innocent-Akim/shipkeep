@@ -381,6 +381,39 @@ describe('organizations and roles in Chromium', () => {
     }
   });
 
+  it('gives an application a domain of its own, with the record to create, under the production CSP', async () => {
+    const environment = `/orgs/${organizationId}/projects/${projectId}/environments/${environmentId}`;
+    const domains = `${environment}/applications/${applicationId}?section=domains`;
+    // The server enrolled for these tests sends nothing by itself: it answers just before each visit.
+    const visit = async (publicAddresses: string[]) => {
+      const database = fixture.app.get(PrismaUnitOfWork);
+      await database.runTenant(organizationId, () =>
+        database.client.node.update({
+          where: { id: nodeId },
+          data: { publicAddresses, lastHeartbeatAt: new Date(), status: 'ready' },
+        }),
+      );
+      await owner.goto(domains);
+      await owner.getByLabel('Your domain', { exact: true }).fill('https://shop.example.com/');
+    };
+    // The record needs an address, which an administrator declares on the page of the server.
+    await visit([]);
+    await owner.getByText('has no public address yet', { exact: false }).waitFor();
+    await visit(['8.8.8.8']);
+    await owner.getByRole('button', { name: 'Copy shop.example.com', exact: true }).waitFor();
+    await owner.getByRole('button', { name: 'Copy 8.8.8.8', exact: true }).waitFor();
+    await accessible(owner);
+    await owner.getByRole('button', { name: 'Add this domain', exact: true }).click();
+    await owner.locator('.diff-added').getByText('shop.example.com').waitFor();
+    await accessible(owner);
+    await submit(
+      owner,
+      'Save configuration',
+      `${API}/${organizationId}/projects/${projectId}/environments/${environmentId}/applications/${applicationId}/config`,
+    );
+    await owner.locator('.grid-table').getByText('shop.example.com').waitFor();
+  });
+
   it('meets every axe rule on sign-in and the signed-in landing pages', async () => {
     const anonymous = await (await fixture.newContext()).newPage();
     try {

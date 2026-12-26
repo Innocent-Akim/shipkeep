@@ -253,6 +253,37 @@ describe('delivery screens', () => {
     });
   });
 
+  it('shows nothing of the replicas and domains of the application it showed before', async () => {
+    const other = '0190f5a8-7b1c-7e2d-8f3a-0000000001dd';
+    const replica = { id: 'r1', nodeId: 'n1', nodeName: 'edge-1', replica: 1, state: 'running' };
+    const address = {
+      hostname: 'first.example.com',
+      automatic: false,
+      https: true,
+      status: 'public',
+      addresses: [],
+      match: 'serving',
+    };
+    const applications = `/orgs/${ORG}/projects/${PROJECT}/environments/${ENV}/applications`;
+    routes = {
+      [`GET ${BASE}/applications/${APP}`]: () => json(application),
+      [`GET ${BASE}/applications/${APP}/replicas`]: () => json({ items: [replica] }),
+      [`GET ${BASE}/applications/${APP}/domains`]: () => json({ items: [address] }),
+      [`GET ${BASE}/applications/${other}`]: () => json({ ...application, id: other }),
+      // The next one's own lists fail: what is held of the first must not stand for them.
+      [`GET ${BASE}/applications/${other}/replicas`]: () => json({}, 503),
+      [`GET ${BASE}/applications/${other}/domains`]: () => json({}, 503),
+    };
+    await harness.navigateByUrl(`${applications}/${APP}?section=domains`);
+    await settle();
+    expect(element().textContent).toContain('1 of 1 replica running');
+    expect(element().textContent).toContain('first.example.com');
+    await harness.navigateByUrl(`${applications}/${other}?section=domains`);
+    await settle();
+    expect(element().textContent).toContain('0 of 0 replicas running');
+    expect(element().textContent).not.toContain('first.example.com');
+  });
+
   it('ignores an application load that finishes after navigation to another application', async () => {
     let resolveOld: (response: Response) => void = () => undefined;
     routes = {

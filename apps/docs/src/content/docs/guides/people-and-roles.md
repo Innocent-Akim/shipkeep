@@ -38,6 +38,8 @@ For a member, open the project or the environment, then **Members**. Under **Giv
 | Delete an application, a volume or a database   | no       | no               | yes     |
 | Give roles there, and read its audit events     | no       | no               | yes     |
 
+The **domains** of an application are apart: only an **Owner** or an **Admin** of the organization changes them, whatever the role here. For an application from GitHub, whoever can push to its branch can still change them in the file: protect that branch on GitHub.
+
 Creating an environment takes the `admin` role on the whole project. Nobody reads the value of a secret back, not even an owner.
 
 **A role on an environment replaces the one on its project, there.** It can give more, or less: a `developer` of the project with the `viewer` role on `production` only reads there.
