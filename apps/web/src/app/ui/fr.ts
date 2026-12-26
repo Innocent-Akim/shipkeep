@@ -3359,8 +3359,8 @@ export const FR: Readonly<Record<string, string>> = {
   'From a repository, an image or a shipkeep.yml.':
     'Depuis un dépôt, une image ou un shipkeep.yml.',
   'Automatic address': 'Adresse automatique',
-  'Under the domain of the server that runs it, or a test address in plain HTTP when it has none':
-    'Sous le domaine du serveur qui l’exécute, ou une adresse de test en HTTP simple quand il n’en a pas',
+  'Under the domain of the server that runs it, or a test address when it has none':
+    'Sous le domaine du serveur qui l’exécute, ou une adresse de test quand il n’en a pas',
   'Where the image comes from: a registry, or a build of its repository.':
     'D’où vient l’image : un registre, ou une construction de son dépôt.',
   'No address yet: it gets one with its next deployment, if its server has a public address.':

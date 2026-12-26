@@ -929,7 +929,7 @@ describe('delivery screens', () => {
     expect(rowOf('f.example.com')).toContain('cannot tell yet');
   });
 
-  it('shows a test address as what it is, in plain HTTP', async () => {
+  it('shows an older test address as what it is, in plain HTTP', async () => {
     const hostname = 'billing.203-0-113-4.sslip.io';
     const address = { hostname, automatic: true, https: false, certificate: null };
     const answers = { status: 'public', addresses: ['203.0.113.4'], match: 'serving' };

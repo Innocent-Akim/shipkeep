@@ -150,7 +150,7 @@ describe('certificate column', () => {
     expect(cell(null).t).toBe('no recent reading');
   });
 
-  it('says that a test address is not encrypted', () => {
+  it('says that an older test address is not encrypted', () => {
     const address = { ...domain(null), automatic: true, https: false };
     expect(certificateState(address, now)).toMatchObject({ t: 'not encrypted' });
   });
