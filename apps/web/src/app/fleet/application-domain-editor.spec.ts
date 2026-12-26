@@ -194,7 +194,7 @@ describe('the domain of a server, in its form', () => {
     await render({ applicationDomain: 'apps.example.com' });
     await click('Remove the domain');
     expect(sent).toEqual([]);
-    expect(text()).toContain('gets a test one in plain HTTP');
+    expect(text()).toContain('gets a test one at its next deployment');
     await click('Confirm the removal');
     expect(sent).toEqual([{ route: SAVE, body: { domain: null } }]);
     expect(saved).toEqual([node()]);

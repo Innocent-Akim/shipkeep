@@ -197,7 +197,7 @@ export function serverView(
             {
               label: 'Domain for applications',
               value: node.applicationDomain && `*.${node.applicationDomain}`,
-              none: 'None: they get a test address in plain HTTP',
+              none: 'None: they get a test address',
               mono: true,
             },
           ]

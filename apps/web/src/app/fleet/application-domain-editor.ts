@@ -212,7 +212,7 @@ import { SuggestedAddressesNote } from './suggested-addresses';
         @if (removing()) {
           <p class="-mt-1 text-[12.5px] leading-normal text-amber" role="status">
             {{
-              'Without it, an application that asks for an address gets a test one in plain HTTP at its next deployment.'
+              'Without it, an application that asks for an address gets a test one at its next deployment.'
                 | t
             }}
           </p>

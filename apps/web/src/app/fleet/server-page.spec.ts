@@ -163,7 +163,7 @@ describe('server page (#264)', () => {
       });
     routes[`POST ${domain}`] = () => json({ ...addressed, applicationDomain: 'apps.example.com' });
     await open(`/orgs/${ORG}/servers/${NODE}`);
-    expect(element().textContent).toContain('None: they get a test address in plain HTTP');
+    expect(element().textContent).toContain('None: they get a test address');
     const edit = async (label: string) => {
       element().querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)?.click();
       await harness.fixture.whenStable();

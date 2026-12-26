@@ -3339,16 +3339,15 @@ export const FR: Readonly<Record<string, string>> = {
   'Check the record': 'Vérifier l’enregistrement',
   'Confirm the removal': 'Confirmer le retrait',
   'Remove the domain': 'Retirer le domaine',
-  'Without it, an application that asks for an address gets a test one in plain HTTP at its next deployment.':
-    'Sans lui, une application qui demande une adresse en reçoit une de test, en HTTP simple, à son prochain déploiement.',
+  'Without it, an application that asks for an address gets a test one at its next deployment.':
+    'Sans lui, une application qui demande une adresse en reçoit une de test à son prochain déploiement.',
   'Use this address': 'Utiliser cette adresse',
   'where its agent connects from': 'd’où son agent se connecte',
   'where the name of the control plane leads': 'où mène le nom du plan de contrôle',
   'Domain for applications': 'Domaine des applications',
   'Edit the domain for the applications of {name}':
     'Modifier le domaine des applications de {name}',
-  'None: they get a test address in plain HTTP':
-    'Aucun : elles reçoivent une adresse de test en HTTP simple',
+  'None: they get a test address': 'Aucun : elles reçoivent une adresse de test',
   'Shipkeep reads it, proposes its shipkeep.yml and deploys it. Public or private, through the organization’s GitHub App.':
     'Shipkeep le lit, propose son shipkeep.yml et le déploie. Public ou privé, par l’App GitHub de l’organisation.',
   'Choose where applications come from': 'Choisir d’où viennent les applications',
