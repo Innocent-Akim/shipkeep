@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { ShipkeepConfig } from '@shipkeep/config-schema';
 
-import { newConfigFile, rewriteConfigFile } from './config-file';
+import { configFileDomains, newConfigFile, rewriteConfigFile } from './config-file';
 
 const FILE = `# The storefront, deployed on every push to main.
 version: 1
@@ -98,6 +98,31 @@ describe('a shipkeep.yml changed from the interface (#214)', () => {
     expect(text).toContain('LOG_LEVEL: &level debug');
     const both = { version: 1, env: { LOG_LEVEL: 'debug', APP_MODE: 'debug' } };
     expect(rewriteConfigFile(file, both)).toBe(file.replace('&level info', '&level debug'));
+  });
+});
+
+describe('the domains of a shipkeep.yml, valid or not', () => {
+  it('are read whatever is wrong elsewhere in the file', () => {
+    expect(configFileDomains('run:\n  port: many\ndomains: [a.example.com]\n')).toEqual([
+      'a.example.com',
+    ]);
+    expect(configFileDomains('x: &d [a.example.com]\ndomains: *d\n')).toEqual(['a.example.com']);
+    expect(configFileDomains('name: web\n')).toEqual([]);
+    expect(configFileDomains('domains:\n')).toEqual([]);
+  });
+
+  it('are not known, rather than none, when they cannot be read', () => {
+    for (const text of [
+      '',
+      '- a.example.com',
+      'domains: a.example.com',
+      'domains: [a.example.com, 3]',
+      'domains: {a.example.com: true}',
+      'domains: *missing',
+      'domains: [a.example.com]\ndomains: []',
+      'domains: [a.example.com',
+    ])
+      expect(configFileDomains(text)).toBeNull();
   });
 });
 

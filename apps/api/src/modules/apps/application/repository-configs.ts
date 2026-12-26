@@ -36,6 +36,7 @@ import {
 import { configChangeResult, type ConfigChangeIntent } from '../domain/config-change';
 import {
   configFileChanged,
+  configFileDomains,
   ConfigWriteUnverifiedError,
   ConfigWrittenUnrecordedError,
   rewriteConfigFile,
@@ -170,14 +171,14 @@ export class RepositoryConfigs {
     const { repository } = application;
     const file = await this.repositories.readForChange(target.organizationId, location(repository));
     if (file.blobSha !== blobSha) throw configFileChanged();
+    const changedText = writableText(file.text, document);
     await assertMayChangeDomains(
       this.access,
       context.userId,
       target.organizationId,
-      domainsOf(file.text),
+      configFileDomains(file.text),
       config.config.domains,
     );
-    const changedText = writableText(file.text, document);
     return {
       writeMode,
       ...file,
@@ -281,7 +282,7 @@ export class RepositoryConfigs {
           this.access,
           context.userId,
           organizationId,
-          domainsOf(file.text),
+          configFileDomains(file.text),
           config.config.domains,
         );
         return this.transaction.runTenant(organizationId, async () => {
@@ -422,12 +423,6 @@ export class RepositoryConfigs {
       { permission, target: scope },
     );
   }
-}
-
-/** The domains of a file as it is; none in one that is no valid configuration. */
-function domainsOf(text: string): readonly string[] | undefined {
-  const parsed = parseShipkeepConfig(text);
-  return parsed.ok ? parsed.config.domains : undefined;
 }
 
 /**

@@ -907,4 +907,30 @@ describe("a Git application's shipkeep.yml over HTTP", () => {
       }
     });
   });
+
+  it('reads the domains of a file that is no valid configuration, rather than take them for none', async () => {
+    const before = file;
+    const writes = written.length;
+    const valid = document();
+    file = `${FILE.replace('port: 3000', 'port: many')}domains:\n  - shop.example.com\n`;
+    try {
+      const send = (route: string, config: object) =>
+        fixture.post(`${path()}/${route}`, 'projectAdmin', { blobSha: blobOf(file), config });
+      for (const route of ['preview', 'changes'])
+        // Repairing the port without the domains would take them away.
+        await send(route, valid)
+          .expect(403)
+          .expect((response) => {
+            expect(response.body).toMatchObject({ code: 'domains_protected' });
+          });
+      expect(written).toHaveLength(writes);
+      const repaired = { ...valid, domains: ['shop.example.com'] };
+      const preview = await send('preview', repaired).expect(200);
+      expect((preview.body as { changedText: string }).changedText).toContain('port: 3000');
+      await send('changes', repaired).expect(201);
+      expect(written.at(-1)?.text).toContain('shop.example.com');
+    } finally {
+      file = before;
+    }
+  });
 });
