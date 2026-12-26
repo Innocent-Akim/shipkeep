@@ -3326,6 +3326,25 @@ export const FR: Readonly<Record<string, string>> = {
     'Créez un enregistrement DNS, une seule fois. Chaque application de ce serveur qui demande une adresse en reçoit alors une en HTTPS, comme web.apps.example.com.',
   'This server has no public address yet, and the record needs one.':
     'Ce serveur n’a pas encore d’adresse publique, et l’enregistrement en a besoin.',
+  'Use your own domain': 'Utiliser votre propre domaine',
+  'Create its DNS record, add it here, then deploy. HTTPS follows by itself once the record leads to the server.':
+    'Créez son enregistrement DNS, ajoutez-le ici, puis déployez. Le HTTPS suit tout seul dès que l’enregistrement mène au serveur.',
+  'Your domain': 'Votre domaine',
+  'Add this domain': 'Ajouter ce domaine',
+  'Enter a full name such as app.example.com.': 'Saisissez un nom complet, comme app.example.com.',
+  'This application already has this domain.': 'Cette application a déjà ce domaine.',
+  'Some providers want only the part before your domain as the name, or @ for the domain itself. Remove any other A or AAAA record of the same name.':
+    'Certains fournisseurs ne veulent comme nom que la partie avant votre domaine, ou @ pour le domaine lui-même. Supprimez tout autre enregistrement A ou AAAA du même nom.',
+  'The server that runs it has no public address yet, and the record needs one.':
+    'Le serveur qui l’exécute n’a pas encore d’adresse publique, et l’enregistrement en a besoin.',
+  'Deploy it first: the record is the address of the server that runs it.':
+    'Déployez-la d’abord : l’enregistrement est l’adresse du serveur qui l’exécute.',
+  'Its test address stops with the deployment that adds your domain: create the record first.':
+    'Son adresse de test s’arrête avec le déploiement qui ajoute votre domaine : créez d’abord l’enregistrement.',
+  'A new record can take a few minutes to be seen.':
+    'Un nouvel enregistrement peut mettre quelques minutes à être vu.',
+  'Only an owner or an admin of the organization can change the domains of an application.':
+    'Seul un propriétaire ou un administrateur de l’organisation peut changer les domaines d’une application.',
   'The record to create where this domain is managed':
     'L’enregistrement à créer là où ce domaine est géré',
   'Copy {value}': 'Copier {value}',
