@@ -4,6 +4,7 @@
 - Date: 2026-12-23
 - Issues: #927
 - Refines: ADR 0031 (the first `shipkeep.yml`), ADR 0036 (a new kind of external operation)
+- Amended: 2026-12-26, the test address is served in HTTPS (section 3)
 
 ## Context
 
@@ -21,7 +22,7 @@ Today, a newcomer who has connected GitHub still has to create a project, then a
 
 - [sslip.io](https://sslip.io) answers `web.203-0-113-7.sslip.io` with `203.0.113.7`, and `web.2001-db8--1.sslip.io` with `2001:db8::1` (2026-12-23).
 - It answers with the first address that it can read anywhere in a name (2026-12-23): `web-10-0-0-1.203-0-113-7.sslip.io` is `10.0.0.1`, `web-7f000001.2001-db8--1.sslip.io` has the IPv4 address `127.0.0.1`, and so does `2001-db8-1-2-3-4-5-6`, with `1.2.3.4`. An IPv6 address written with all of its digits is read one way only.
-- sslip.io is not in the [Public Suffix List](https://publicsuffix.org/list/) (2026-12-23). For Let's Encrypt, all of its users are therefore one registered domain, and share [50 new certificates every 7 days](https://letsencrypt.org/docs/rate-limits/).
+- sslip.io is not in the [Public Suffix List](https://publicsuffix.org/list/) (2026-12-23). For Let's Encrypt, all of its users are therefore one registered domain, and share one limit of new certificates every 7 days. It is [50 by default](https://letsencrypt.org/docs/rate-limits/), and Let's Encrypt raised it to [250,000 for sslip.io](https://nip.io/) (read on 2026-12-26). In February 2026, when it was 100,000, it [ran out](https://github.com/cunnie/sslip.io/issues/108).
 - GitHub returns a repository's whole tree in one call, up to [100,000 entries and 7 MB](https://docs.github.com/en/rest/git/trees), and says when it cut it.
 
 ## Decision
@@ -109,17 +110,17 @@ New environments are protected, so that a push waits for an administrator (SPEC 
 - An automatic address never takes a hostname that another application claims. This can happen after the label is given, when the server's domain changes or the application moves to another server. The application is then deployed without that address, and its page says that the name is taken and how to free it.
 - It is freed like a domain that a configuration drops: once no release that is placed serves it.
 
-In a test address, no label and no IPv6 address may be read as another address: visitors would reach another machine, in plain HTTP. The IPv6 address is written with all of its digits. A label that could be read as an address loses its hyphens and gets `app` at its end.
+In a test address, no label and no IPv6 address may be read as another address: visitors would reach another machine. The IPv6 address is written with all of its digits. A label that could be read as an address loses its hyphens and gets `app` at its end.
 
 **Two kinds of address:**
 
-|                    | The server has a domain for applications   | It has none                                       |
-| ------------------ | ------------------------------------------ | ------------------------------------------------- |
-| Address            | `https://web.apps.example.com`             | `http://web.203-0-113-7.sslip.io`                 |
-| What the user does | One DNS record, once: `*.apps.example.com` | Nothing                                           |
-| Encryption         | HTTPS, one certificate for each name       | **None**, and the page says so beside the address |
-| Meant for          | Anything                                   | A first look                                      |
-| With `domains` set | Added to them                              | Not used                                          |
+|                    | The server has a domain for applications   | It has none                          |
+| ------------------ | ------------------------------------------ | ------------------------------------ |
+| Address            | `https://web.apps.example.com`             | `https://web.203-0-113-7.sslip.io`   |
+| What the user does | One DNS record, once: `*.apps.example.com` | Nothing                              |
+| Encryption         | HTTPS, one certificate for each name       | HTTPS, one certificate for each name |
+| Meant for          | Anything                                   | A first look                         |
+| With `domains` set | Added to them                              | Not used                             |
 
 **A domain for applications belongs to a server.** A route exists only on the servers that run the application, and a wildcard record points at fixed addresses. A domain shared by several servers would send visitors to servers that do not know the application. Once every server routes to every application (M4.4), an organization can have one domain.
 
@@ -130,9 +131,16 @@ In a test address, no label and no IPv6 address may be read as another address: 
 
 **Certificates** are HTTP-01, one for each name, as for any domain. The limit is the user's own: 50 new names a week. A certificate makes its name public, in the certificate transparency logs, and the form says so. One wildcard certificate would avoid both, and needs DNS-01, which comes later (M3.6b).
 
-**sslip.io is a third party,** used without an account and only for the test address. Its operator could learn which names are looked up, or answer with another address, and nothing in plain HTTP would show it. It also exposes the server's address to whoever may read the application, which its visitors know anyway. This is why the address is dropped as soon as the application has a real one, and why it is not offered over HTTPS.
+**sslip.io is a third party,** used without an account and only for the test address. Its operator could learn which names are looked up, or answer with another address, and then obtain a certificate for it. It also exposes the server's address to whoever may read the application, which its visitors know anyway. This is why the address is dropped as soon as the application has a real one, and why it stays an address for a first look.
 
-**One TLS mode for each route.** The agent gives a route one mode for all of its hosts. The rules above never mix them: a route has HTTPS names, or the one test address. The hosts and the mode are recorded with each replica's allocation, so that a deployment that fails puts back exactly what was there.
+**Amended on 2026-12-26: the test address is served in HTTPS.** This section first served it in plain HTTP, because 50 certificates a week for all the users of sslip.io would have worked on some days only. The limit is now 250,000, and an application behind plain HTTP cannot be tried as it will run: browsers refuse secure cookies, service workers and many sign-in providers there.
+
+- It is a route like any other: Caddy obtains the certificate through HTTP-01 or TLS-ALPN-01, and redirects plain HTTP to HTTPS. Ports 80 and 443 must both be open.
+- The limit is still shared, and can still run out. The address then answers nothing until Caddy, which keeps trying, obtains the certificate. There is no fallback to plain HTTP: an address that loses its encryption without saying so would be worse. A domain for applications does not depend on that limit.
+- The certificate makes the name public, and the server's address with it, in the certificate transparency logs.
+- A test address already deployed stays in plain HTTP until the next deployment of its application, and the page says so beside it.
+
+**One TLS mode for each route.** The agent gives a route one mode for all of its hosts. The rules above never mix them: a route has the application's names, or the one test address, always in HTTPS. The hosts and the mode are recorded with each replica's allocation, so that a deployment that fails puts back exactly what was there.
 
 **The server's public address.** Both kinds need one, and it is still declared, not observed. The screen suggests one, and an administrator confirms it: the address the agent's connection comes from or, on the control plane's own machine, what the control plane's name resolves to. Only a globally routable address is suggested. Without one, the application is deployed without an address, and the page says what is missing.
 
@@ -163,14 +171,14 @@ In a test address, no label and no IPv6 address may be read as another address: 
 - An application with `domains` whose port never opens now fails its deployment instead of answering with errors. The release notes say it.
 - An application that moves to another server changes its automatic address. A deployment keeps it on its server while there is room (SPEC 6), and the page recommends a real domain for anything lasting.
 - Applications under one domain can set cookies for each other, as under any shared parent. The documentation says to keep applications that do not trust each other on domains of their own. The control plane's session cookie has the `__Host-` prefix, which no other name can set.
-- THREAT_MODEL gains three threats: a hostile repository read by the detection, a test address without encryption, and a server's domain for applications.
+- THREAT_MODEL gains three threats: a hostile repository read by the detection, a test address under someone else's DNS service, and a server's domain for applications.
 
 ## Alternatives considered
 
 - **Deploying the proposal from the database until the merge.** Pushes would deploy at once, but the configuration would live in two places, one of them hidden, against the second property of the project.
 - **Waiting for the merge.** Simple and safe, but the newcomer leaves Shipkeep before anything answers.
 - **Committing to the branch by default.** One step less, and it writes to somebody's main branch without review. It stays a choice.
-- **HTTPS on sslip.io.** Its users share one limit of certificates, so it would work on some days only.
+- **Plain HTTP on sslip.io.** It was the first decision, and needs no certificate. See the amendment in section 3.
 - **A wildcard DNS service of the project's own.** It would be a service to run for every installation, and the same shared limit until it is in the Public Suffix List.
 - **Writing the automatic address in `domains`.** The file would hold the address of a server, and two environments could not use it.
 - **Cloning the repository on a server and running a builder's own detection.** More languages recognised, but code nobody has reviewed would be parsed on a server before anyone confirmed, and it needs a new agent action.
