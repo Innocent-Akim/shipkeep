@@ -1236,7 +1236,7 @@ model Allocation {
   port           Int
   /// What its server's route answers to for the application; empty without a route (ADR 0039).
   routeHosts     String[]               @default([]) @map("route_hosts") @db.VarChar(253)
-  /// `auto` for HTTPS, `off` for a test address in plain HTTP.
+  /// `auto` for HTTPS, `off` for a test address deployed before they had HTTPS.
   routeTls       String                 @default("auto") @map("route_tls") @db.VarChar(8)
   cpuMillis      Int                    @map("cpu_millis")
   memoryBytes    BigInt                 @map("memory_bytes")

@@ -18052,7 +18052,7 @@
           },
           "https": {
             "type": "boolean",
-            "description": "False for a test address, which is served in plain HTTP."
+            "description": "False for a test address that a release older than HTTPS on them deployed: plain HTTP until the next deployment."
           },
           "status": {
             "type": "string",

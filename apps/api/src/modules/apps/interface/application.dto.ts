@@ -342,7 +342,10 @@ export class DomainDto {
       'its configuration does not list.',
   })
   automatic!: boolean;
-  @ApiProperty({ description: 'False for a test address, which is served in plain HTTP.' })
+  @ApiProperty({
+    description:
+      'False for a test address that a release older than HTTPS on them deployed: plain HTTP until the next deployment.',
+  })
   https!: boolean;
   @ApiProperty({
     enum: ['public', 'private', 'none', 'unknown'],

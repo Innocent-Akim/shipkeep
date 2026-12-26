@@ -62,7 +62,7 @@ import {
 export interface DomainStatus extends DomainDns {
   /** Given by `auto_domain` on a server that runs it, and not listed in the configuration. */
   readonly automatic: boolean;
-  /** False for a test address, served in plain HTTP. */
+  /** False for a test address deployed before they had HTTPS, until the next deployment. */
   readonly https: boolean;
   /** The recent reading that expires first, undefined while no node reported one. */
   readonly certificate: DomainCertificate | undefined;
